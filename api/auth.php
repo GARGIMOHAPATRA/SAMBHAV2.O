@@ -71,7 +71,7 @@ if ($action === 'register') {
     $lang = (string)($body['preferred_lang'] ?? 'en');
     $allowedRoles = ['deaf','hard_of_hearing','non_speaking','hearing_ally','educator','kid_learner','other'];
     if (!in_array($role, $allowedRoles, true)) $role = 'deaf';
-    if (!in_array($lang, ['en','hi','or'], true)) $lang = 'en';
+    if (!in_array($lang, ['en','hi'], true)) $lang = 'en';
 
     if (strlen($name) < 2 || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($pass) < 6) {
         json_out(['ok' => false, 'error' => 'Please provide a valid name, email, and password (6+ characters).'], 400);
@@ -100,7 +100,7 @@ if ($action === 'update_profile') {
     $autoTts = isset($body['auto_tts']) ? ((int)$body['auto_tts'] ? 1 : 0) : (int)$u['auto_tts'];
     $allowedRoles = ['deaf','hard_of_hearing','non_speaking','hearing_ally','educator','kid_learner','other'];
     if (!in_array($role, $allowedRoles, true)) $role = $u['role_profile'];
-    if (!in_array($lang, ['en','hi','or'], true)) $lang = 'en';
+    if (!in_array($lang, ['en','hi'], true)) $lang = 'en';
 
     $pdo->prepare("UPDATE users SET full_name = ?, role_profile = ?, preferred_lang = ?, default_comm_mode = ?, auto_tts = ? WHERE id = ?")
         ->execute([$name ?: $u['full_name'], $role, $lang, $mode, $autoTts, (int)$u['id']]);

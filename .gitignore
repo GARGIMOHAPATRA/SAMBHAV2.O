@@ -16,3 +16,4 @@ sambhav-avatar/python/models/e5_small_onnx/onnx/model_quantized.onnx
 # Runtime user uploads (preserve folder structure)
 uploads/*
 !uploads/.gitkeep
+data/*.sqlite*

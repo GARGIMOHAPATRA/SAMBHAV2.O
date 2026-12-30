@@ -24,6 +24,90 @@ define('DB_USER', getenv('SAMBHAV_DB_USER') ?: 'root');
 define('DB_PASS', getenv('SAMBHAV_DB_PASS') !== false ? getenv('SAMBHAV_DB_PASS') : '');
 define('DB_SSL',  getenv('SAMBHAV_DB_SSL') === '1');
 
+function sambhav_sqlite_platform(): ?PDO {
+    static $sqlite = false;
+    if ($sqlite !== false) return $sqlite;
+    try {
+        $dir = __DIR__ . '/../data';
+        if (!is_dir($dir)) @mkdir($dir, 0775, true);
+        $path = $dir . '/sambhav_platform.sqlite';
+        $pdo = new PDO('sqlite:' . $path, null, null, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        ]);
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                full_name TEXT NOT NULL,
+                email TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL,
+                avatar_photo TEXT DEFAULT '',
+                role_profile TEXT NOT NULL DEFAULT 'deaf',
+                preferred_lang TEXT NOT NULL DEFAULT 'en',
+                default_comm_mode TEXT NOT NULL DEFAULT 'text_to_isl',
+                auto_tts INTEGER NOT NULL DEFAULT 1,
+                accessibility_prefs TEXT DEFAULT NULL,
+                xp_points INTEGER NOT NULL DEFAULT 120,
+                streak_days INTEGER NOT NULL DEFAULT 3,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS call_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER DEFAULT NULL,
+                room_code TEXT NOT NULL,
+                participant_role TEXT NOT NULL DEFAULT 'deaf',
+                status TEXT NOT NULL DEFAULT 'CREATED',
+                duration_sec INTEGER NOT NULL DEFAULT 0,
+                notes TEXT DEFAULT '',
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS learning_progress (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                module_slug TEXT NOT NULL,
+                completed INTEGER NOT NULL DEFAULT 0,
+                score_pct INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(user_id, module_slug)
+            );
+            CREATE TABLE IF NOT EXISTS platform_feedback (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER DEFAULT NULL,
+                name TEXT DEFAULT '',
+                category TEXT DEFAULT 'General',
+                rating INTEGER DEFAULT 5,
+                message TEXT NOT NULL,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS contact_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                email TEXT NOT NULL,
+                subject TEXT DEFAULT '',
+                message TEXT NOT NULL,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+        ");
+        $chk = $pdo->query("SELECT id FROM users WHERE email = 'demo@sambhav.in' LIMIT 1")->fetch();
+        if (!$chk) {
+            $hash = password_hash('Sambhav@2026', PASSWORD_BCRYPT);
+            $pdo->prepare("INSERT INTO users (full_name, email, password_hash, role_profile, preferred_lang, xp_points, streak_days) VALUES (?, ?, ?, 'deaf', 'en', 240, 5)")
+                ->execute(['Aarav Sharma', 'demo@sambhav.in', $hash]);
+            $uid = (int)$pdo->lastInsertId();
+            $pdo->prepare("INSERT OR IGNORE INTO learning_progress (user_id, module_slug, completed, score_pct) VALUES (?, 'zero-greetings', 1, 100), (?, 'level1-alphabet-am', 1, 92), (?, 'level2-daily-words', 0, 45)")
+                ->execute([$uid, $uid, $uid]);
+            $pdo->prepare("INSERT INTO call_history (user_id, room_code, participant_role, status, duration_sec, notes) VALUES (?, 'SMB-408', 'deaf', 'ENDED', 320, 'Hospital reception demo'), (?, 'EDU-214', 'deaf', 'CREATED', 0, 'ISL tutor check-in')")
+                ->execute([$uid, $uid]);
+        }
+        $sqlite = $pdo;
+        return $sqlite;
+    } catch (Throwable $e) {
+        $sqlite = null;
+        return null;
+    }
+}
+
 function sambhav_db(string $dbName = 'sambhav_platform'): ?PDO {
     static $pool = [];
     if (array_key_exists($dbName, $pool)) {
@@ -35,7 +119,7 @@ function sambhav_db(string $dbName = 'sambhav_platform'): ?PDO {
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES => false,
-            PDO::ATTR_TIMEOUT => 6,
+            PDO::ATTR_TIMEOUT => 3,
         ];
         if (DB_SSL) {
             $opts[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = false;
@@ -45,6 +129,13 @@ function sambhav_db(string $dbName = 'sambhav_platform'): ?PDO {
         $pool[$dbName] = $pdo;
         return $pdo;
     } catch (Throwable $e) {
+        // Automatic ultra-fast embedded SQLite fallback ONLY when MySQL is unavailable (e.g. cloud free tier).
+        // Local XAMPP always connects to real MySQL above and never hits this branch.
+        if ($dbName === 'sambhav_platform') {
+            $fb = sambhav_sqlite_platform();
+            $pool[$dbName] = $fb;
+            return $fb;
+        }
         $pool[$dbName] = null;
         return null;
     }
