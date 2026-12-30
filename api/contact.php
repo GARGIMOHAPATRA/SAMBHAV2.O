@@ -1,6 +1,7 @@
 <?php
 /**
  * Sambhav Contact Form Endpoint
+ * - Anti-bot & genuine Gmail validation (Gmail/Googlemail + DNS MX + honeypot + rate limit)
  * - Saves every inquiry reliably in MySQL (local XAMPP) or SQLite fallback (cloud)
  * - Dispatches email to all 3 team recipients (never exposes emails publicly!)
  */
@@ -18,27 +19,55 @@ if (!is_array($data)) {
     $data = $_POST;
 }
 
+// 1. Silent bot honeypot check
+if (!empty(trim((string)($data['website'] ?? $data['hp_field'] ?? '')))) {
+    echo json_encode(['ok' => false, 'error' => 'Submission rejected.']);
+    exit;
+}
+
 $name = trim((string)($data['name'] ?? ''));
-$email = trim((string)($data['email'] ?? ''));
+$email = strtolower(trim((string)($data['email'] ?? '')));
 $subject = trim((string)($data['subject'] ?? 'Sambhav Website Inquiry'));
 $message = trim((string)($data['message'] ?? ''));
 
-if ($name === '' || mb_strlen($name) < 2) {
-    echo json_encode(['ok' => false, 'error' => 'Please enter your name.']);
+if ($name === '' || mb_strlen($name) < 2 || mb_strlen($name) > 80) {
+    echo json_encode(['ok' => false, 'error' => 'Please enter your full name (2–80 characters).']);
     exit;
 }
 if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
     echo json_encode(['ok' => false, 'error' => 'Please enter a valid email address.']);
     exit;
 }
-if ($message === '' || mb_strlen($message) < 5) {
-    echo json_encode(['ok' => false, 'error' => 'Please enter your message.']);
+
+// 2. Genuine Gmail verification (blocks bots, fake domains & throwaway emails)
+[$localPart, $domain] = explode('@', $email, 2);
+if (!in_array($domain, ['gmail.com', 'googlemail.com'], true)) {
+    echo json_encode(['ok' => false, 'error' => 'Please use a genuine @gmail.com address to prevent spam.']);
+    exit;
+}
+if (strlen($localPart) < 4 || preg_match('/^(test|bot|spam|fake|asdf|qwer|admin|noreply|no-reply|user)\d*$/i', $localPart)) {
+    echo json_encode(['ok' => false, 'error' => 'Please enter a real Gmail account address.']);
+    exit;
+}
+if (function_exists('checkdnsrr') && !@checkdnsrr($domain, 'MX')) {
+    echo json_encode(['ok' => false, 'error' => 'Could not verify Gmail domain. Please try again.']);
+    exit;
+}
+
+if (mb_strlen($message) < 10 || mb_strlen($message) > 2000) {
+    echo json_encode(['ok' => false, 'error' => 'Please write a genuine message (at least 10 characters).']);
+    exit;
+}
+// Block link-spam bots (> 2 URLs in a single message)
+if (preg_match_all('/https?:\/\//i', $message) > 2) {
+    echo json_encode(['ok' => false, 'error' => 'Please remove extra links from your message.']);
     exit;
 }
 
 $saved = false;
 $msgId = 0;
-if ($pdo = sambhav_db('sambhav_platform')) {
+$pdo = sambhav_db('sambhav_platform');
+if ($pdo) {
     try {
         $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
         if ($driver === 'mysql') {
@@ -62,6 +91,28 @@ if ($pdo = sambhav_db('sambhav_platform')) {
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
             )");
         }
+
+        // 3. Rate limiting: max 2 messages per 15 min per Gmail + block identical duplicate spam
+        $recentSql = $driver === 'mysql'
+            ? "SELECT COUNT(*) FROM contact_messages WHERE email = ? AND created_at >= (NOW() - INTERVAL 15 MINUTE)"
+            : "SELECT COUNT(*) FROM contact_messages WHERE email = ? AND created_at >= datetime('now', '-15 minutes')";
+        $rcStmt = $pdo->prepare($recentSql);
+        $rcStmt->execute([$email]);
+        if ((int)$rcStmt->fetchColumn() >= 2) {
+            echo json_encode(['ok' => false, 'error' => 'Please wait a few minutes before sending another message.']);
+            exit;
+        }
+
+        $dupSql = $driver === 'mysql'
+            ? "SELECT COUNT(*) FROM contact_messages WHERE email = ? AND message = ? AND created_at >= (NOW() - INTERVAL 60 MINUTE)"
+            : "SELECT COUNT(*) FROM contact_messages WHERE email = ? AND message = ? AND created_at >= datetime('now', '-60 minutes')";
+        $dpStmt = $pdo->prepare($dupSql);
+        $dpStmt->execute([$email, $message]);
+        if ((int)$dpStmt->fetchColumn() >= 1) {
+            echo json_encode(['ok' => false, 'error' => 'You have already sent this exact message recently.']);
+            exit;
+        }
+
         $stmt = $pdo->prepare("INSERT INTO contact_messages (name, email, subject, message) VALUES (?, ?, ?, ?)");
         $stmt->execute([$name, $email, $subject, $message]);
         $msgId = (int)$pdo->lastInsertId();
@@ -80,7 +131,7 @@ $allRecipients = array_merge([$primaryTo], $ccList);
 $mailSubject = '[SAMBHAV Contact] ' . preg_replace('/[\r\n]+/', ' ', $subject);
 $emailed = false;
 
-// 1. Primary cloud delivery via FormSubmit (works on Render Free with zero SMTP passwords!)
+// 4. Primary cloud delivery via FormSubmit (works on Render Free without SMTP passwords!)
 try {
     $fsPayload = json_encode([
         'name' => $name,
@@ -111,11 +162,11 @@ try {
     $emailed = false;
 }
 
-// 2. Backup local SMTP / sendmail relay when available
+// 5. Backup local SMTP / sendmail relay when available
 if (!$emailed) {
     $mailBody = "New message from SAMBHAV website\n\n"
         . "Name: {$name}\n"
-        . "Email: {$email}\n"
+        . "Sender Gmail: {$email}\n"
         . "Date: " . date('Y-m-d H:i:s') . "\n\n"
         . "Message:\n{$message}\n";
     $headers = "From: SAMBHAV Platform <no-reply@sambhav.local>\r\n"
@@ -128,7 +179,7 @@ if (!$emailed) {
     }
 }
 
-if ($emailed && $saved && $msgId > 0 && isset($pdo)) {
+if ($emailed && $saved && $msgId > 0 && $pdo) {
     try {
         $pdo->prepare("UPDATE contact_messages SET emailed = 1 WHERE id = ?")->execute([$msgId]);
     } catch (Throwable $e) {}
