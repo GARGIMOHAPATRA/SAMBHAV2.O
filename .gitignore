@@ -1,0 +1,18 @@
+# Local temporary extraction & caches
+_extracted_avatar/
+__pycache__/
+*.pyc
+*.pyo
+*.log
+.DS_Store
+Thumbs.db
+.env
+
+# Exceeds GitHub's 100 MB single-file limit (kept intact locally for 100% offline XAMPP!)
+sambhav-avatar/python/models/e5_small_onnx/onnx/model_quantized.onnx
+*.pt
+*.pth
+
+# Runtime user uploads (preserve folder structure)
+uploads/*
+!uploads/.gitkeep

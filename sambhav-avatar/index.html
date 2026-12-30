@@ -1,0 +1,1000 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ISL Avatar</title>
+  <link href="assets/css/vendor/bootstrap.min.css" rel="stylesheet">
+  <link href="assets/css/vendor/font-awesome.min.css" rel="stylesheet">
+  <style>
+    body {
+      margin: 0;
+      padding: 16px;
+      background: #f1f5f9;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      color: #0f172a;
+    }
+    .panel {
+      background: #ffffff;
+      border: 1px solid #dbe4ee;
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+    }
+    .avatar-stage {
+      width: 100%;
+      height: calc(100vh - 36px);
+      min-height: 520px;
+      background: linear-gradient(180deg, #e7edf5 0%, #cfd8e6 100%);
+      border-radius: 14px;
+      border: 2px solid #cbd5e1;
+      overflow: hidden;
+      position: relative;
+    }
+    .avatar-stage canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+    }
+    .avatar-overlay-status {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      background: rgba(15, 23, 42, 0.78);
+      color: #fff;
+      padding: 5px 12px;
+      border-radius: 20px;
+      font-size: 0.82rem;
+      pointer-events: none;
+      z-index: 5;
+    }
+    .letter-btn {
+      background: #1649c6;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-weight: 600;
+      padding: 8px 0;
+      font-size: 0.92rem;
+      width: 100%;
+      transition: background 0.15s ease;
+    }
+    .letter-btn:hover {
+      background: #0b1648;
+      color: #fff;
+    }
+  </style>
+</head>
+<body>
+  <div class="container-fluid p-0">
+    <div class="row g-3">
+      <!-- Left Controls: Speaker + A–Z -->
+      <div class="col-lg-4 col-xl-3">
+        <div class="panel h-100 d-flex flex-column gap-3" style="max-height: calc(100vh - 36px); overflow-y: auto;">
+          <!-- Speaker / Speech Input -->
+          <div>
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="fw-bold"><i class="fa fa-microphone me-1 text-primary"></i> Speaker</span>
+              <div class="d-flex align-items-center gap-1">
+                <select id="micLang" class="form-select form-select-sm py-0 px-2" style="width:auto;font-size:0.78rem;" title="Microphone Language">
+                  <option value="en-IN" selected>EN (India)</option>
+                  <option value="hi-IN">Hindi</option>
+                  <option value="or-IN">Odia</option>
+                </select>
+                <span id="micState" class="badge bg-secondary">Off</span>
+              </div>
+            </div>
+            <div class="d-flex gap-2 mb-2">
+              <button id="btnMicOn" class="btn btn-primary btn-sm flex-fill">
+                <i class="fa fa-microphone me-1"></i> Mic On
+              </button>
+              <button id="btnMicOff" class="btn btn-outline-secondary btn-sm flex-fill">
+                <i class="fa fa-microphone-slash me-1"></i> Stop
+              </button>
+              <button id="btnClear" class="btn btn-outline-danger btn-sm">Clear</button>
+            </div>
+            <div class="d-flex gap-2 mb-2">
+              <button id="btnShareAudio" class="btn btn-outline-primary btn-sm flex-fill" title="Share YouTube/tab audio for real-time signing (no echo)">
+                <i class="fa fa-volume-up me-1"></i> Share Audio
+              </button>
+              <button id="btnPauseAudio" class="btn btn-outline-warning btn-sm flex-fill" disabled title="Pause internal audio so you can speak to interrupt">
+                <i class="fa fa-pause me-1"></i> Pause Audio
+              </button>
+              <span id="audioModeBadge" class="badge bg-light text-dark border align-self-center">Idle</span>
+            </div>
+            <textarea id="speechText" rows="2" class="form-control form-control-sm mb-2" placeholder="Speak or type (e.g. NAMASTE GOOD MORNING THANK YOU)"></textarea>
+            <div class="d-flex gap-2 align-items-center">
+              <button id="btnPlayText" class="btn btn-success btn-sm flex-fill fw-semibold">
+                <i class="fa fa-play me-1"></i> Play
+              </button>
+              <label class="form-check-label small text-muted d-flex align-items-center gap-1 mb-0" style="white-space:nowrap;cursor:pointer;" title="Offline audio read-back to verify what the avatar is signing">
+                <input id="chkVerifyTTS" type="checkbox" class="form-check-input mt-0"> Verify
+              </label>
+              <button id="btnReset" class="btn btn-outline-secondary btn-sm" title="Reset Pose">
+                <i class="fa fa-refresh"></i>
+              </button>
+            </div>
+            <div id="matchInfo" class="small text-muted mt-1"></div>
+            <div id="audioStatus" class="small text-secondary mt-1"></div>
+          </div>
+
+          <hr class="my-1">
+
+          <!-- Dictionary Words & Phrases -->
+          <div>
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="fw-bold">Words &amp; Phrases (<span id="wordCount">0</span>)</span>
+              <a href="studio.html" class="btn btn-outline-secondary btn-sm py-0 px-2">Pose Studio</a>
+            </div>
+            <div id="wordGrid" class="d-flex flex-wrap gap-1"></div>
+          </div>
+
+          <hr class="my-1">
+
+          <!-- A–Z Buttons -->
+          <div>
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="fw-bold">A–Z</span>
+              <button id="btnPlayAll" class="btn btn-outline-primary btn-sm py-0 px-2">Play A–Z</button>
+            </div>
+            <div id="alphaGrid" class="row g-2"></div>
+          </div>
+
+          <hr class="my-1">
+
+          <!-- Minimal Speed & Pause -->
+          <div>
+            <label class="form-label small fw-bold mb-0">Speed: <span id="speedVal">0.09</span></label>
+            <input id="speedSlider" type="range" class="form-range mb-2" min="0.03" max="0.35" step="0.01" value="0.09">
+            <label class="form-label small fw-bold mb-0">Pause: <span id="pauseVal">650</span> ms</label>
+            <input id="pauseSlider" type="range" class="form-range" min="0" max="2000" step="50" value="650">
+          </div>
+        </div>
+      </div>
+
+      <!-- Center/Right: Megan 3D Avatar -->
+      <div class="col-lg-8 col-xl-9">
+        <div id="avatarCanvas" class="avatar-stage"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/js/vendor/three.min.js"></script>
+  <script src="assets/js/vendor/GLTFLoader.js"></script>
+  <script src="assets/js/vendor/OrbitControls.js"></script>
+  <script src="assets/js/animations-fallback.js?v=32"></script>
+  <script src="assets/js/lexicon-data.js?v=17"></script>
+  <script src="assets/js/nlp-isl.js?v=39"></script>
+  <script src="assets/js/audio-arbiter.js?v=34"></script>
+  <script src="assets/js/avatar-engine.js?v=32"></script>
+  <script>
+    document.addEventListener("DOMContentLoaded", async () => {
+      const dict = await SambhavAvatarEngine.fetchDictionary();
+
+      const engine = new SambhavAvatarEngine.SambhavAvatar("#avatarCanvas", {
+        speed: 0.09,
+        pause: 650,
+        dictionary: dict
+      });
+
+      // Render Phrases & Words buttons
+      const wordGrid = document.getElementById("wordGrid");
+      const phraseKeys = Object.keys(dict.phrases || {}).sort();
+      const wordKeys = Object.keys(dict.words || {}).sort();
+      document.getElementById("wordCount").textContent = phraseKeys.length + wordKeys.length;
+      phraseKeys.forEach((p) => {
+        const b = document.createElement("button");
+        b.className = "btn btn-sm fw-semibold text-white";
+        b.style.background = "#7c3aed";
+        b.textContent = p;
+        b.addEventListener("click", () => engine.playSingle(p, "PHRASE"));
+        wordGrid.appendChild(b);
+      });
+      wordKeys.forEach((w) => {
+        const b = document.createElement("button");
+        b.className = "btn btn-sm fw-semibold text-white";
+        b.style.background = "#0f766e";
+        b.textContent = w;
+        b.addEventListener("click", () => engine.playSingle(w, "WORD"));
+        wordGrid.appendChild(b);
+      });
+
+      // Render A–Z buttons
+      const grid = document.getElementById("alphaGrid");
+      Object.keys(dict.alphabets).sort().forEach((ch) => {
+        const col = document.createElement("div");
+        col.className = "col-3 col-sm-2 col-lg-3";
+        const btn = document.createElement("button");
+        btn.className = "letter-btn";
+        btn.textContent = ch;
+        btn.addEventListener("click", () => engine.playSingle(ch, "ALPHABET"));
+        col.appendChild(btn);
+        grid.appendChild(col);
+      });
+
+      // Load Megan only
+      await engine.loadAvatar("assets/models/avatars/Megan.glb", "Megan");
+
+      // Play / Reset / A–Z
+      document.getElementById("btnPlayText").addEventListener("click", () => {
+        const res = engine.signText(document.getElementById("speechText").value);
+        const parts = [];
+        if (res.gloss) parts.push("Gloss: " + res.gloss);
+        if (res.meta && res.meta.intent && res.meta.intent !== "EMPTY") {
+          const flags = [res.meta.intent];
+          if (res.meta.tense && res.meta.tense !== "PRESENT") flags.push(res.meta.tense);
+          if (res.meta.negation) flags.push("NEG");
+          parts.push("[" + flags.join(" · ") + "]");
+        }
+        if (res.fingerspelled && res.fingerspelled.length) parts.push("Spelled: " + res.fingerspelled.join(", "));
+        if (res.unsupported && res.unsupported.length) parts.push("Unsupported: " + res.unsupported.join(", "));
+        if (res.ambiguousWarnings && res.ambiguousWarnings.length) parts.push("Note: " + res.ambiguousWarnings.join(" "));
+        document.getElementById("matchInfo").textContent = parts.join(" | ");
+        if (typeof speakVerifyGloss === "function" && res.gloss) speakVerifyGloss(res);
+      });
+      document.getElementById("btnPlayAll").addEventListener("click", () => {
+        const all = Object.keys(dict.alphabets).sort().join(" ");
+        document.getElementById("speechText").value = all;
+        engine.signText(all);
+        document.getElementById("matchInfo").textContent = "Playing A–Z";
+      });
+      document.getElementById("btnClear").addEventListener("click", () => {
+        document.getElementById("speechText").value = "";
+        engine.resetPose();
+      });
+      document.getElementById("btnReset").addEventListener("click", () => engine.resetPose());
+
+      document.getElementById("speedSlider").addEventListener("input", (e) => {
+        engine.speed = parseFloat(e.target.value);
+        document.getElementById("speedVal").textContent = engine.speed.toFixed(2);
+      });
+      document.getElementById("pauseSlider").addEventListener("input", (e) => {
+        engine.pause = parseInt(e.target.value, 10);
+        document.getElementById("pauseVal").textContent = engine.pause;
+      });
+
+      // Smart Hybrid Microphone + Echo-Free Internal Tab Audio
+      //   - ONLINE:  uses crisp real-time Web Speech API (en-IN / hi-IN / or-IN) for highest accuracy in EN/HI/OR.
+      //   - OFFLINE: automatically falls back to local anti-loop Whisper (127.0.0.1:8765) with zero error popup!
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const micState = document.getElementById("micState");
+      const micLang = document.getElementById("micLang");
+      const speechBox = document.getElementById("speechText");
+      const matchInfo = document.getElementById("matchInfo");
+      const audioModeBadge = document.getElementById("audioModeBadge");
+      const audioStatus = document.getElementById("audioStatus");
+      const btnShareAudio = document.getElementById("btnShareAudio");
+      const btnPauseAudio = document.getElementById("btnPauseAudio");
+
+      let recognition = null;
+      let micActive = false;
+      let micEngine = "none"; // "web" (online accurate) | "whisper" (offline local)
+      let sessionBaseText = "";
+      let flushedWordsByIdx = new Map();
+      let interimTimer = null;
+
+      let micQueue = [];
+      let micBusy = false;
+      let lastMicText = "";
+      let internalQueue = [];
+      let internalBusy = false;
+      let lastInternalText = "";
+      let whisperHintShown = false;
+
+      function getSelectedLang() {
+        const l = micLang.value === "or-IN" ? "or" : (micLang.value === "hi-IN" ? "hi" : "en");
+        window.SAMBHAV_ACTIVE_LANG = l;
+        return l;
+      }
+      getSelectedLang();
+
+      const chkVerifyTTS = document.getElementById("chkVerifyTTS");
+      let isSpeakingTTS = false;
+      let ttsCooldownUntil = 0;
+
+      // Natural human back-translation map (never reads robotic raw gloss tokens!)
+      const HUMAN_PHRASES = {
+        en: {
+          "GOOD MORNING": "Good morning.",
+          "GOOD AFTERNOON": "Good afternoon.",
+          "THANK YOU": "Thank you.",
+          "ARE YOU FINE": "Are you fine?",
+          "DONT UNDERSTAND": "I don't understand.",
+          "WHAT IS YOUR NAME": "What is your name?",
+          "I AM GOING TO SCHOOL": "I am going to school.",
+          NAMASTE: "Namaste.",
+          HELLO: "Hello.",
+          BYE: "Goodbye.",
+          WELCOME: "Welcome.",
+          SORRY: "Sorry.",
+          FOOD: "Food.",
+          WANT: "Want.",
+          I: "I",
+          ME: "Me",
+          YOU: "You",
+          GO: "going",
+          HOME: "home",
+          PERSON: "person",
+          TIME: "time",
+          HOSPITAL: "hospital",
+          WAIT: "Please wait.",
+          GOOD: "Good.",
+          BAD: "Bad.",
+          CORRECT: "That is correct.",
+          WRONG: "That is wrong.",
+          YES: "Yes.",
+          NO: "No.",
+          DONT: "Don't.",
+          UNDERSTAND: "I understand.",
+          WHAT: "What?",
+          HOW: "How?",
+          MUSIC: "Music is playing.",
+          LOVE: "Love.",
+          HAPPY: "I am happy.",
+          SAD: "Feeling sad.",
+          SLEEP: "Time to sleep.",
+          WATER: "I need water.",
+        },
+        hi: {
+          "GOOD MORNING": "शुभ प्रभात।",
+          "GOOD AFTERNOON": "शुभ दोपहर।",
+          "THANK YOU": "धन्यवाद।",
+          "ARE YOU FINE": "क्या आप ठीक हैं?",
+          "DONT UNDERSTAND": "मुझे समझ नहीं आया।",
+          "WHAT IS YOUR NAME": "आपका नाम क्या है?",
+          "I AM GOING TO SCHOOL": "मैं स्कूल जा रहा हूँ।",
+          NAMASTE: "नमस्ते।",
+          HELLO: "हैलो।",
+          BYE: "अलविदा।",
+          WELCOME: "स्वागत है।",
+          SORRY: "माफ कीजिए।",
+          FOOD: "खाना।",
+          WANT: "चाहिए।",
+          I: "मैं",
+          ME: "मेरा",
+          YOU: "आप",
+          GO: "जाना",
+          HOME: "घर",
+          PERSON: "व्यक्ति",
+          TIME: "समय",
+          HOSPITAL: "अस्पताल",
+          WAIT: "रुकिए।",
+          GOOD: "अच्छा।",
+          BAD: "बुरा।",
+          CORRECT: "सही है।",
+          WRONG: "गलत है।",
+          YES: "हाँ।",
+          NO: "नहीं।",
+          DONT: "मत करो।",
+          UNDERSTAND: "मैं समझ गया।",
+          WHAT: "क्या?",
+          HOW: "कैसे?",
+          MUSIC: "संगीत चल रहा है।",
+          LOVE: "प्यार।",
+          HAPPY: "खुशी।",
+          SAD: "दुखी।",
+          SLEEP: "नींद आ रही है।",
+          WATER: "पानी।",
+        },
+        or: {
+          "GOOD MORNING": "ଶୁଭ ସକାଳ।",
+          "GOOD AFTERNOON": "ଶୁଭ ଅପରାହ୍ନ।",
+          "THANK YOU": "ଧନ୍ୟବାଦ।",
+          "ARE YOU FINE": "ଆପଣ ଭଲ ଅଛନ୍ତି କି?",
+          "DONT UNDERSTAND": "ମୁଁ ବୁଝିଲି ନାହିଁ।",
+          "WHAT IS YOUR NAME": "ଆପଣଙ୍କ ନାମ କଣ?",
+          "I AM GOING TO SCHOOL": "ମୁଁ ସ୍କୁଲ ଯାଉଛି।",
+          NAMASTE: "ନମସ୍କାର।",
+          HELLO: "ହେଲୋ।",
+          BYE: "ବିଦାୟ।",
+          WELCOME: "ସ୍ୱାଗତ।",
+          SORRY: "କ୍ଷମା କରନ୍ତୁ।",
+          FOOD: "ଖାଦ୍ୟ।",
+          WANT: "ଦରକାର।",
+          I: "ମୁଁ",
+          ME: "ମୋର",
+          YOU: "ଆପଣ",
+          GO: "ଯାଉଛି",
+          HOME: "ଘର",
+          PERSON: "ଲୋକ",
+          TIME: "ସମୟ",
+          HOSPITAL: "ଡାକ୍ତରଖାନା",
+          WAIT: "ଟିକେ ରୁହନ୍ତୁ।",
+          GOOD: "ଭଲ।",
+          BAD: "ଖରାପ।",
+          CORRECT: "ଠିକ୍ ଅଛି।",
+          WRONG: "ଭୁଲ୍ ଅଛି।",
+          YES: "ହଁ।",
+          NO: "ନାହିଁ।",
+          DONT: "କରନ୍ତୁ ନାହିଁ।",
+          UNDERSTAND: "ମୁଁ ବୁଝିଲି।",
+          WHAT: "କଣ?",
+          HOW: "କେମିତି?",
+          MUSIC: "ସଙ୍ଗୀତ ବାଜୁଛି।",
+          LOVE: "ଭଲପାଇବା।",
+          HAPPY: "ଖୁସି।",
+          SAD: "ଦୁଃଖ।",
+          SLEEP: "ନିଦ ଲାଗୁଛି।",
+          WATER: "ପାଣି।",
+        },
+      };
+
+      function pickNaturalVoice(langCode) {
+        if (!("speechSynthesis" in window)) return null;
+        const voices = window.speechSynthesis.getVoices() || [];
+        if (!voices.length) return null;
+        const wantOr = langCode === "or";
+        const wantHi = langCode === "hi";
+        const prefs = [];
+        if (wantOr) {
+          prefs.push((v) => /^or(-IN)?/i.test(v.lang));
+          prefs.push((v) => /^hi(-IN)?/i.test(v.lang) && /natural|neural|google|online|swara|kalpana/i.test(v.name));
+          prefs.push((v) => /^hi(-IN)?/i.test(v.lang));
+        } else if (wantHi) {
+          prefs.push((v) => /^hi(-IN)?/i.test(v.lang) && /natural|neural|google|online|swara|kalpana/i.test(v.name));
+          prefs.push((v) => /^hi(-IN)?/i.test(v.lang));
+        }
+        prefs.push(
+          (v) => /^en-IN/i.test(v.lang) && /natural|neural|google|online|neerja|heera/i.test(v.name),
+          (v) => /^en-IN/i.test(v.lang),
+          (v) => /natural|neural|google/i.test(v.name) && /^en/i.test(v.lang),
+          (v) => /zira|samantha|aria|heera|neerja/i.test(v.name),
+          (v) => /^en/i.test(v.lang)
+        );
+        for (const test of prefs) {
+          const hit = voices.find(test);
+          if (hit) return hit;
+        }
+        return voices[0];
+      }
+
+      function titleCaseWord(w) {
+        const s = String(w || "").trim();
+        if (!s) return "";
+        return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+      }
+
+      function buildNaturalVerifySentence(nlpRes, langCode) {
+        if (!nlpRes || !nlpRes.sequence || !nlpRes.sequence.length) return { text: "", lang: "en" };
+        const seq = nlpRes.sequence;
+        const terms = seq.map((x) => x.term);
+        const has = (t) => terms.includes(t);
+
+        // Speak in selected language only if an OS/browser voice actually exists for it; otherwise clean English meaning
+        const voices = ("speechSynthesis" in window) ? (window.speechSynthesis.getVoices() || []) : [];
+        const hasTargetVoice =
+          (langCode === "or" && voices.some((v) => /^(or|hi)(-IN)?/i.test(v.lang))) ||
+          (langCode === "hi" && voices.some((v) => /^hi(-IN)?/i.test(v.lang))) ||
+          langCode === "en";
+        const useLang = hasTargetVoice ? langCode : "en";
+        const map = HUMAN_PHRASES[useLang] || HUMAN_PHRASES.en;
+
+        // Clean natural whole-sentence compositions (zero robotic gloss order!)
+        if (terms.length === 1 && map[terms[0]]) return { text: map[terms[0]], lang: useLang };
+        if (has("HOSPITAL") && has("GO")) {
+          if (useLang === "hi") return { text: "अस्पताल जा रहे हैं।", lang: useLang };
+          if (useLang === "or") return { text: "ଡାକ୍ତରଖାନା ଯାଉଛି।", lang: useLang };
+          return { text: "Going to the hospital.", lang: "en" };
+        }
+        if (has("HOME") && has("GO")) {
+          if (useLang === "hi") return { text: "घर जा रहे हैं।", lang: useLang };
+          if (useLang === "or") return { text: "ଘରକୁ ଯାଉଛି।", lang: useLang };
+          return { text: "Going home.", lang: "en" };
+        }
+        if (has("YOU") && has("FOOD")) {
+          if (useLang === "hi") return { text: "क्या आपने खाना खाया?", lang: useLang };
+          if (useLang === "or") return { text: "ଆପଣ ଖାଦ୍ୟ ଖାଇଛନ୍ତି କି?", lang: useLang };
+          return { text: "Did you have food?", lang: "en" };
+        }
+        if (has("ME") && has("FOOD")) {
+          if (useLang === "hi") return { text: "मुझे खाना चाहिए।", lang: useLang };
+          if (useLang === "or") return { text: "ମୋତେ ଭୋକ ଲାଗୁଛି।", lang: useLang };
+          return { text: "I want food.", lang: "en" };
+        }
+        if (has("I") && has("DONT UNDERSTAND")) return { text: map["DONT UNDERSTAND"], lang: useLang };
+        if (has("I") && has("UNDERSTAND")) return { text: map["UNDERSTAND"], lang: useLang };
+
+        // General natural builder: NEVER spells letters out — reads fingerspelled names as normal words!
+        const parts = seq.map((item) => {
+          if (item.type === "FINGERSPELL") {
+            return titleCaseWord(item.source || item.term);
+          }
+          return (map[item.term] || item.term.toLowerCase()).replace(/[.।?]+$/, "");
+        }).filter(Boolean);
+        return { text: parts.join(", ") + ".", lang: useLang };
+      }
+
+      let lastSpokenVerify = "";
+      let lastSpokenAtMs = 0;
+
+      function speakVerifyGloss(nlpResOrText) {
+        if (!chkVerifyTTS || !chkVerifyTTS.checked || !("speechSynthesis" in window)) return;
+        const langCode = getSelectedLang();
+        let spoken = "";
+        let speakLang = langCode;
+        if (nlpResOrText && typeof nlpResOrText === "object" && nlpResOrText.sequence) {
+          const built = buildNaturalVerifySentence(nlpResOrText, langCode);
+          spoken = built.text;
+          speakLang = built.lang;
+        } else {
+          spoken = String(nlpResOrText || "").replace(/\[|\]/g, "").replace(/\s+/g, " ").trim();
+        }
+        if (!spoken) return;
+        const nowMs = performance.now();
+        if (spoken.toLowerCase() === lastSpokenVerify && nowMs - lastSpokenAtMs < 2500) return;
+        lastSpokenVerify = spoken.toLowerCase();
+        lastSpokenAtMs = nowMs;
+        try {
+          window.speechSynthesis.cancel();
+          const utt = new SpeechSynthesisUtterance(spoken);
+          const v = pickNaturalVoice(speakLang);
+          if (v) {
+            utt.voice = v;
+            utt.lang = v.lang;
+          } else {
+            utt.lang = speakLang === "or" ? "or-IN" : (speakLang === "hi" ? "hi-IN" : "en-IN");
+          }
+          utt.rate = 0.94;
+          utt.pitch = 1.04;
+          utt.volume = 0.85;
+          isSpeakingTTS = true;
+          utt.onend = () => {
+            isSpeakingTTS = false;
+            ttsCooldownUntil = performance.now() + 550;
+          };
+          utt.onerror = () => {
+            isSpeakingTTS = false;
+            ttsCooldownUntil = performance.now() + 300;
+          };
+          window.speechSynthesis.speak(utt);
+        } catch (_) {
+          isSpeakingTTS = false;
+        }
+      }
+
+      async function tryPythonNLPFallback(rawText) {
+        try {
+          const resp = await fetch("api/nlp.php", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: rawText, lang: getSelectedLang() }),
+          });
+          if (!resp.ok) return null;
+          const data = await resp.json();
+          if (data && data.success && data.concept && !data.is_oov) {
+            return data;
+          }
+        } catch (_) {}
+        return null;
+      }
+
+      function flushLiveChunk(chunkText) {
+        const clean = String(chunkText || "").trim();
+        if (!clean) return;
+        const res = engine.enqueueTextLive(clean);
+        if (res && !res.empty && res.gloss) {
+          const infoParts = ["Live: " + res.gloss];
+          if (res.fingerspelled && res.fingerspelled.length) infoParts.push("Spelled(fast): " + res.fingerspelled.join(", "));
+          matchInfo.textContent = infoParts.join(" | ");
+          speakVerifyGloss(res);
+          // If rule-based lexicon missed every token, ask trained Python ML NLP (offline, ~3ms)
+          if ((!res.matched || !res.matched.length) && res.fingerspelled && res.fingerspelled.length) {
+            tryPythonNLPFallback(clean).then((ml) => {
+              if (!ml || !ml.concept) return;
+              const isPhrase = Boolean(dict.phrases && dict.phrases[ml.concept]);
+              engine.playSingle(ml.concept, isPhrase ? "PHRASE" : "WORD");
+              matchInfo.textContent = `ML (${Math.round(ml.confidence * 100)}%): ${ml.concept}`;
+              speakVerifyGloss(ml.back_translation || ml.concept);
+            });
+          }
+        }
+      }
+
+      function setPauseButtonState(sharing, paused) {
+        btnPauseAudio.disabled = !sharing;
+        if (!sharing) {
+          btnPauseAudio.className = "btn btn-outline-warning btn-sm flex-fill";
+          btnPauseAudio.innerHTML = '<i class="fa fa-pause me-1"></i> Pause Audio';
+        } else if (paused) {
+          btnPauseAudio.className = "btn btn-warning btn-sm flex-fill fw-semibold text-dark";
+          btnPauseAudio.innerHTML = '<i class="fa fa-play me-1"></i> Resume Audio';
+        } else {
+          btnPauseAudio.className = "btn btn-outline-warning btn-sm flex-fill";
+          btnPauseAudio.innerHTML = '<i class="fa fa-pause me-1"></i> Pause Audio';
+        }
+      }
+
+      // --- Online Real-Time SpeechRecognition (best accuracy for EN / HI / OR) ---
+      async function switchToOfflineWhisper(reasonMsg) {
+        if (!micActive || micEngine === "whisper") return;
+        micEngine = "whisper";
+        if (interimTimer) { clearTimeout(interimTimer); interimTimer = null; }
+        flushedWordsByIdx.clear();
+        if (recognition) { try { recognition.stop(); } catch (_) {} }
+        if (!arbiter) {
+          audioStatus.textContent = "Offline audio engine unavailable.";
+          return;
+        }
+        const r = await arbiter.startExternalMic();
+        if (r.ok) {
+          micState.textContent = "Offline";
+          micState.className = "badge bg-info text-dark";
+          audioStatus.textContent = reasonMsg || "Offline mic active (local Whisper). Speak clearly.";
+        } else {
+          micActive = false;
+          micEngine = "none";
+          micState.textContent = "Blocked";
+          micState.className = "badge bg-danger";
+          audioStatus.textContent = "Mic error: " + (r.error || "Permission denied.");
+        }
+      }
+
+      if (SR) {
+        recognition = new SR();
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.maxAlternatives = 1;
+        recognition.lang = micLang.value || "en-IN";
+
+        recognition.onstart = () => {
+          flushedWordsByIdx.clear();
+          sessionBaseText = speechBox.value.trim();
+          if (micEngine === "web") {
+            micState.textContent = "Live";
+            micState.className = "badge bg-success";
+          }
+        };
+        recognition.onerror = (ev) => {
+          if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
+            micActive = false;
+            micEngine = "none";
+            micState.textContent = "Blocked";
+            micState.className = "badge bg-danger";
+            audioStatus.textContent = "Microphone permission blocked in browser.";
+          } else if (ev.error === "language-not-supported") {
+            // Works identically on Chrome & Edge: if native or-IN isn't shipped, seamlessly bridge via hi-IN
+            if (recognition.lang === "or-IN") {
+              recognition.lang = "hi-IN";
+              audioStatus.textContent = "Odia live (HI phonetic bridge active).";
+              setTimeout(() => {
+                if (micActive && micEngine === "web") {
+                  try { recognition.start(); } catch (_) {}
+                }
+              }, 80);
+            } else {
+              switchToOfflineWhisper("Using local Whisper mic for " + micLang.options[micLang.selectedIndex].text + ".");
+            }
+          } else if (ev.error === "network" || ev.error === "audio-capture") {
+            switchToOfflineWhisper("Switched to local Whisper mic (no browser cloud needed).");
+          }
+        };
+        recognition.onend = () => {
+          if (interimTimer) { clearTimeout(interimTimer); interimTimer = null; }
+          sessionBaseText = speechBox.value.trim();
+          flushedWordsByIdx.clear();
+          if (micActive && micEngine === "web") {
+            setTimeout(() => {
+              if (!micActive || micEngine !== "web") return;
+              try { recognition.start(); } catch (_) {}
+            }, 150);
+          } else if (!micActive && !micBusy) {
+            micState.textContent = "Off";
+            micState.className = "badge bg-secondary";
+          }
+        };
+        recognition.onresult = (event) => {
+          if (micEngine !== "web") return;
+          if (isSpeakingTTS || performance.now() < ttsCooldownUntil) return;
+          if (interimTimer) { clearTimeout(interimTimer); interimTimer = null; }
+
+          // 1) Rebuild textbox cleanly from sessionBaseText + results[] — NEVER duplicates!
+          const allParts = [];
+          for (let i = 0; i < event.results.length; i++) {
+            const txt = (event.results[i][0] && event.results[i][0].transcript || "").trim();
+            if (txt) allParts.push(txt);
+          }
+          const sessionText = allParts.join(" ").trim();
+          speechBox.value = sessionBaseText ? (sessionBaseText + " " + sessionText).trim() : sessionText;
+
+          // 2) Flush unseen words smoothly (preserves full Hindi/Odia script accuracy without chopping syllables!)
+          let hasPendingInterim = false;
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const res = event.results[i];
+            const txt = (res[0] && res[0].transcript || "").trim();
+            if (!txt) continue;
+            const words = txt.split(/\s+/);
+            const sent = flushedWordsByIdx.get(i) || 0;
+
+            if (res.isFinal) {
+              if (words.length > sent) {
+                const delta = words.slice(sent).join(" ");
+                flushedWordsByIdx.set(i, words.length);
+                flushLiveChunk(delta);
+              }
+            } else {
+              hasPendingInterim = true;
+              if (words.length - sent >= 5) {
+                const upto = words.length - 1;
+                const delta = words.slice(sent, upto).join(" ");
+                flushedWordsByIdx.set(i, upto);
+                flushLiveChunk(delta);
+              }
+            }
+          }
+
+          // 3) Flush trailing phrase cleanly after a 600ms pause
+          if (hasPendingInterim) {
+            const resultsRef = event.results;
+            interimTimer = setTimeout(() => {
+              if (!micActive || micEngine !== "web") return;
+              for (let i = 0; i < resultsRef.length; i++) {
+                const res = resultsRef[i];
+                if (res.isFinal) continue;
+                const txt = (res[0] && res[0].transcript || "").trim();
+                if (!txt) continue;
+                const words = txt.split(/\s+/);
+                const sent = flushedWordsByIdx.get(i) || 0;
+                if (words.length > sent) {
+                  flushedWordsByIdx.set(i, words.length);
+                  flushLiveChunk(words.slice(sent).join(" "));
+                }
+              }
+            }, 600);
+          }
+        };
+      }
+
+      // --- Offline Local Whisper Mic Queue (used ONLY when offline / network fallback) ---
+      async function pumpMicQueue() {
+        if (micBusy || !micQueue.length) return;
+        micBusy = true;
+        const blob = micQueue.shift();
+        try {
+          const fd = new FormData();
+          fd.append("audio", blob, "mic.webm");
+          fd.append("lang", getSelectedLang());
+          micState.textContent = "…";
+          micState.className = "badge bg-info text-dark";
+          audioStatus.textContent = "Transcribing your voice (offline)…";
+          const resp = await fetch("api/transcribe.php", { method: "POST", body: fd });
+          if (!resp.ok) throw new Error("offline");
+          const data = await resp.json();
+          if (data && data.success && data.text) {
+            const cleanText = data.text.trim();
+            if (cleanText && cleanText.toLowerCase() !== lastMicText.toLowerCase()) {
+              lastMicText = cleanText;
+              speechBox.value = (speechBox.value + " " + cleanText).trim();
+              flushLiveChunk(cleanText);
+              const msInfo = data.ms ? ` (${(data.ms / 1000).toFixed(1)}s)` : "";
+              audioStatus.textContent = "Mic signed (offline): " + cleanText + msInfo;
+            }
+          } else if (data && data.available === false && !whisperHintShown) {
+            whisperHintShown = true;
+            audioStatus.textContent = "Start local Whisper: python python/whisper_server.py";
+          }
+        } catch (_) {
+          if (!whisperHintShown) {
+            whisperHintShown = true;
+            audioStatus.textContent = "Could not reach api/transcribe.php — start Apache & whisper_server.py.";
+          }
+        } finally {
+          micBusy = false;
+          if (micActive) {
+            micState.textContent = micEngine === "whisper" ? "Offline" : "Live";
+            micState.className = micEngine === "whisper" ? "badge bg-info text-dark" : "badge bg-success";
+          } else {
+            micState.textContent = "Off";
+            micState.className = "badge bg-secondary";
+          }
+          if (micQueue.length) pumpMicQueue();
+        }
+      }
+
+      async function pumpInternalQueue() {
+        if (internalBusy || !internalQueue.length) return;
+        if (!arbiter || !arbiter.intRunning || arbiter.intPaused) {
+          internalQueue = [];
+          return;
+        }
+        internalBusy = true;
+        const blob = internalQueue.shift();
+        try {
+          const fd = new FormData();
+          fd.append("audio", blob, "chunk.webm");
+          fd.append("lang", getSelectedLang());
+          audioStatus.textContent = "Transcribing internal audio…";
+          const resp = await fetch("api/transcribe.php", { method: "POST", body: fd });
+          if (!resp.ok) throw new Error("offline");
+          const data = await resp.json();
+          if (data && data.success && data.text) {
+            const cleanText = data.text.trim();
+            const userBusy = arbiter.intPaused || micActive || arbiter.mode === "INTERVENTION" || arbiter.mode === "EXTERNAL_SPEECH";
+            if (cleanText && !userBusy && cleanText.toLowerCase() !== lastInternalText.toLowerCase()) {
+              lastInternalText = cleanText;
+              speechBox.value = (speechBox.value + " " + cleanText).trim();
+              flushLiveChunk(cleanText);
+              const msInfo = data.ms ? ` (${(data.ms / 1000).toFixed(1)}s)` : "";
+              audioStatus.textContent = "Signed live: " + cleanText + msInfo;
+            }
+          } else if (data && data.available === false && !whisperHintShown) {
+            whisperHintShown = true;
+            audioStatus.textContent = "Start local Whisper: python python/whisper_server.py";
+          }
+        } catch (_) {
+          if (!whisperHintShown) {
+            whisperHintShown = true;
+            audioStatus.textContent = "Could not reach api/transcribe.php — start Apache & whisper_server.py.";
+          }
+        } finally {
+          internalBusy = false;
+          if (internalQueue.length && arbiter && arbiter.intRunning && !arbiter.intPaused) {
+            pumpInternalQueue();
+          }
+        }
+      }
+
+      const arbiter = window.SambhavAvatarAudioArbiter
+        ? new window.SambhavAvatarAudioArbiter({
+            onState: (st) => {
+              const map = {
+                IDLE: ["Idle", "bg-light text-dark border"],
+                EXTERNAL_SPEECH: ["Mic Live", "bg-success text-white"],
+                INTERNAL_SPEECH: ["Internal Live", "bg-info text-dark"],
+                INTERNAL_PAUSED: ["Paused", "bg-warning text-dark"],
+                INTERVENTION: ["Override", "bg-warning text-dark"],
+                MUSIC_IGNORED: ["Music", "bg-secondary text-white"],
+              };
+              const [lbl, cls] = map[st.mode] || ["Idle", "bg-light text-dark border"];
+              audioModeBadge.textContent = lbl;
+              audioModeBadge.className = "badge align-self-center " + cls;
+              const nowMs = performance.now();
+              if (st.mode === "MUSIC_IGNORED" && !isSpeakingTTS) {
+                if (!window._musicSinceMs) window._musicSinceMs = nowMs;
+                if (nowMs - window._musicSinceMs > 2200 && (!window._lastMusicSignMs || nowMs - window._lastMusicSignMs > 10000)) {
+                  window._lastMusicSignMs = nowMs;
+                  if (dict.words && dict.words.MUSIC) {
+                    engine.playSingle("MUSIC", "WORD");
+                    matchInfo.textContent = "♪ Music playing";
+                  }
+                }
+              } else {
+                window._musicSinceMs = 0;
+              }
+              if (st.mode === "IDLE" && arbiter && !arbiter.intRunning) {
+                btnShareAudio.className = "btn btn-outline-primary btn-sm flex-fill";
+                btnShareAudio.innerHTML = '<i class="fa fa-volume-up me-1"></i> Share Audio';
+                setPauseButtonState(false, false);
+              }
+              if (st.message && !whisperHintShown && !internalBusy && !micBusy && micEngine !== "web") {
+                audioStatus.textContent = st.message;
+              }
+            },
+            onExternalChunk: (blob) => {
+              // Only send mic chunks to local Whisper when running in offline fallback mode!
+              if (micEngine !== "whisper" || (!micActive && !micBusy)) return;
+              if (isSpeakingTTS || performance.now() < ttsCooldownUntil) return;
+              if (micQueue.length >= 2) micQueue.shift();
+              micQueue.push(blob);
+              pumpMicQueue();
+            },
+            onInternalChunk: (blob) => {
+              if (!arbiter || !arbiter.intRunning || arbiter.intPaused || micActive) return;
+              if (isSpeakingTTS || performance.now() < ttsCooldownUntil) return;
+              if (internalQueue.length >= 2) internalQueue.shift();
+              internalQueue.push(blob);
+              pumpInternalQueue();
+            },
+          })
+        : null;
+
+      micLang.addEventListener("change", () => {
+        getSelectedLang();
+        internalQueue = [];
+        lastInternalText = "";
+        if (recognition) {
+          recognition.lang = micLang.value;
+          if (micActive && micEngine === "web") {
+            try { recognition.stop(); } catch (_) {}
+          }
+        }
+        audioStatus.textContent = "Language set: " + micLang.options[micLang.selectedIndex].text +
+          (micEngine === "whisper" ? " (offline Whisper)" : "");
+      });
+
+      btnShareAudio.addEventListener("click", async () => {
+        if (!arbiter) return;
+        if (arbiter.intRunning) {
+          internalQueue = [];
+          lastInternalText = "";
+          arbiter.stopInternalAudio();
+          btnShareAudio.className = "btn btn-outline-primary btn-sm flex-fill";
+          btnShareAudio.innerHTML = '<i class="fa fa-volume-up me-1"></i> Share Audio';
+          setPauseButtonState(false, false);
+          audioStatus.textContent = "Internal audio stopped.";
+          return;
+        }
+        const r = await arbiter.startInternalAudio();
+        if (r.ok) {
+          whisperHintShown = false;
+          internalQueue = [];
+          lastInternalText = "";
+          btnShareAudio.className = "btn btn-danger btn-sm flex-fill";
+          btnShareAudio.innerHTML = '<i class="fa fa-stop me-1"></i> Stop Share';
+          setPauseButtonState(true, false);
+          audioStatus.textContent = "Listening to YouTube/tab audio live (no echo). Click Pause Audio anytime to interrupt.";
+        } else {
+          audioStatus.textContent = r.error || "Internal audio share cancelled.";
+        }
+      });
+
+      btnPauseAudio.addEventListener("click", () => {
+        if (!arbiter || !arbiter.intRunning) return;
+        if (arbiter.intPaused) {
+          lastInternalText = "";
+          arbiter.resumeInternalAudio();
+          setPauseButtonState(true, false);
+          audioStatus.textContent = "Internal audio resumed — signing live.";
+        } else {
+          internalQueue = [];
+          arbiter.pauseInternalAudio();
+          setPauseButtonState(true, true);
+          audioStatus.textContent = "Internal audio paused — speak with Mic On to interrupt, then click Resume Audio.";
+        }
+      });
+
+      document.getElementById("btnMicOn").addEventListener("click", async () => {
+        // Auto-pause internal tab audio so user's voice interrupts cleanly
+        if (arbiter && arbiter.intRunning && !arbiter.intPaused) {
+          internalQueue = [];
+          arbiter.pauseInternalAudio();
+          setPauseButtonState(true, true);
+        }
+        whisperHintShown = false;
+        lastMicText = "";
+        micQueue = [];
+        sessionBaseText = speechBox.value.trim();
+        flushedWordsByIdx.clear();
+        micActive = true;
+
+        // Prefer accurate online SpeechRecognition when internet is available;
+        // automatically fall back to local offline Whisper when offline!
+        if (recognition && navigator.onLine !== false) {
+          micEngine = "web";
+          recognition.lang = micLang.value || "en-IN";
+          micState.textContent = "Live";
+          micState.className = "badge bg-success";
+          audioStatus.textContent = "Live mic active (" + micLang.options[micLang.selectedIndex].text + "). Auto-switches offline if internet drops.";
+          try { recognition.start(); } catch (_) {}
+        } else {
+          micEngine = "none";
+          await switchToOfflineWhisper("Offline mic active (local Whisper). Speak clearly.");
+        }
+      });
+
+      document.getElementById("btnMicOff").addEventListener("click", () => {
+        micActive = false;
+        if (interimTimer) { clearTimeout(interimTimer); interimTimer = null; }
+        if (recognition) { try { recognition.stop(); } catch (_) {} }
+        if (arbiter) arbiter.stopExternalMic();
+        micEngine = "none";
+        if (!micBusy) {
+          micState.textContent = "Off";
+          micState.className = "badge bg-secondary";
+        }
+        audioStatus.textContent = "Microphone stopped.";
+      });
+
+      document.getElementById("btnClear").addEventListener("click", () => {
+        sessionBaseText = "";
+        flushedWordsByIdx.clear();
+        if (interimTimer) { clearTimeout(interimTimer); interimTimer = null; }
+        micQueue = [];
+        internalQueue = [];
+        lastMicText = "";
+        lastInternalText = "";
+        matchInfo.textContent = "";
+      });
+    });
+  </script>
+</body>
+</html>
