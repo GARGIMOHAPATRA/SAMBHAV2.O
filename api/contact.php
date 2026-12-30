@@ -2,7 +2,7 @@
 /**
  * Sambhav Contact Form Endpoint
  * - Saves every inquiry reliably in MySQL (local XAMPP) or SQLite fallback (cloud)
- * - Dispatches email to nayak.subham2426@gmail.com (never exposes the address publicly!)
+ * - Dispatches email to all 3 team recipients (never exposes emails publicly!)
  */
 require_once __DIR__ . '/../config/app.php';
 header('Content-Type: application/json; charset=utf-8');
@@ -71,16 +71,22 @@ if ($pdo = sambhav_db('sambhav_platform')) {
     }
 }
 
-$to = 'nayak.subham2426@gmail.com';
+$primaryTo = 'nayak.subham2426@gmail.com';
+$ccList = [
+    'gargimohapatra123@gmail.com',
+    'mohapatragargi1626@gmail.com',
+];
+$allRecipients = array_merge([$primaryTo], $ccList);
 $mailSubject = '[SAMBHAV Contact] ' . preg_replace('/[\r\n]+/', ' ', $subject);
 $emailed = false;
 
-// 1. Primary cloud delivery (works on Render Free without SMTP passwords!)
+// 1. Primary cloud delivery via FormSubmit (works on Render Free with zero SMTP passwords!)
 try {
     $fsPayload = json_encode([
         'name' => $name,
         'email' => $email,
         '_replyto' => $email,
+        '_cc' => implode(',', $ccList),
         '_subject' => $mailSubject,
         'message' => $message,
         '_template' => 'table',
@@ -90,11 +96,11 @@ try {
             'method' => 'POST',
             'header' => "Content-Type: application/json\r\nAccept: application/json\r\nOrigin: https://sambhav-ultimate.onrender.com\r\nReferer: https://sambhav-ultimate.onrender.com/\r\n",
             'content' => $fsPayload,
-            'timeout' => 6,
+            'timeout' => 8,
             'ignore_errors' => true,
         ],
     ]);
-    $fsResp = @file_get_contents('https://formsubmit.co/ajax/' . $to, false, $fsCtx);
+    $fsResp = @file_get_contents('https://formsubmit.co/ajax/' . $primaryTo, false, $fsCtx);
     if ($fsResp) {
         $fsJson = json_decode($fsResp, true);
         if (!empty($fsJson['success']) && $fsJson['success'] !== 'false') {
@@ -116,7 +122,7 @@ if (!$emailed) {
         . "Reply-To: " . preg_replace('/[\r\n]+/', '', $email) . "\r\n"
         . "Content-Type: text/plain; charset=UTF-8\r\n";
     try {
-        $emailed = @mail($to, $mailSubject, $mailBody, $headers);
+        $emailed = @mail(implode(', ', $allRecipients), $mailSubject, $mailBody, $headers);
     } catch (Throwable $e) {
         $emailed = false;
     }
