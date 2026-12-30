@@ -2,7 +2,7 @@
 /**
  * Sambhav Contact Form Endpoint
  * - Saves every inquiry reliably in MySQL (local XAMPP) or SQLite fallback (cloud)
- * - Dispatches email to nayaksubham2426@gmail.com (never exposes the address publicly!)
+ * - Dispatches email to nayak.subham2426@gmail.com (never exposes the address publicly!)
  */
 require_once __DIR__ . '/../config/app.php';
 header('Content-Type: application/json; charset=utf-8');
@@ -71,7 +71,7 @@ if ($pdo = sambhav_db('sambhav_platform')) {
     }
 }
 
-$to = 'nayaksubham2426@gmail.com';
+$to = 'nayak.subham2426@gmail.com';
 $mailSubject = '[SAMBHAV Contact] ' . preg_replace('/[\r\n]+/', ' ', $subject);
 $emailed = false;
 
