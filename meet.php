@@ -284,7 +284,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (el) el.textContent = 'Delivered & Signed ✓';
     if (ROLE === 'normal' && verifyStatus) { verifyStatus.className = 'vc-verify-badge ack'; verifyStatus.textContent = 'Delivered & Signed ✓'; }
   }
-  function sendData(obj) { if (dc && dc.readyState === 'open') { try { dc.send(JSON.stringify(obj)); return true; } catch (_) {} } return false; }
+  function sendData(obj) {
+    if (dc && dc.readyState === 'open') {
+      try { dc.send(JSON.stringify(obj)); return true; } catch (_) {}
+    }
+    // Reliable fallback via BroadcastChannel + api/signaling.php so speech/signs ALWAYS reach the avatar!
+    if (typeof sigSend === 'function') {
+      try { sigSend('peer_msg', obj); return true; } catch (_) {}
+    }
+    return false;
+  }
 
   function sendOutgoing(kind, text) {
     const id = 'm' + (++msgSeq);
@@ -400,6 +409,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       await pc.setRemoteDescription(new RTCSessionDescription(m.payload));
     } else if (m.msg_type === 'candidate' && pc) {
       try { await pc.addIceCandidate(new RTCIceCandidate(m.payload)); } catch (_) {}
+    } else if (m.msg_type === 'peer_msg' && m.payload) {
+      handlePeerMsg(JSON.stringify(m.payload));
     } else if (m.msg_type === 'leave') {
       remoteVideo.style.display = 'none';
       if (remoteEmpty) remoteEmpty.style.display = 'flex';
