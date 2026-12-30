@@ -17,7 +17,12 @@ RUN printf '<IfModule mod_headers.c>\n\
 </IfModule>\n' > /etc/apache2/conf-enabled/sambhav-perf.conf
 
 COPY . /var/www/html/
-RUN chown -R www-data:www-data /var/www/html/
+# Use 22x-smaller texture-optimized Megan.web.glb (2.72 MB vs 60.01 MB) inside Render container ONLY!
+# Original Megan.glb on disk and local XAMPP stays 100% untouched.
+RUN if [ -f /var/www/html/sambhav-avatar/assets/models/avatars/Megan.web.glb ]; then \
+      cp -f /var/www/html/sambhav-avatar/assets/models/avatars/Megan.web.glb /var/www/html/sambhav-avatar/assets/models/avatars/Megan.glb && \
+      rm -f /var/www/html/sambhav-avatar/assets/models/avatars/Megan.web.glb; \
+    fi && chown -R www-data:www-data /var/www/html/
 
 # Cloud env defaults (local XAMPP stays untouched at /sambhav)
 ENV SAMBHAV_BASE_URL=""

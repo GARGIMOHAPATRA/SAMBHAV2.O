@@ -17,10 +17,12 @@ define('SAMBHAV_NLP_URL',     'http://127.0.0.1:8766');   // Avatar nlp_server.p
 define('SAMBHAV_SIGN_WS_URL', 'ws://127.0.0.1:8767');     // Sign Recognition server_ws.py
 define('SAMBHAV_SIGN_HTTP_URL', 'http://127.0.0.1:8767');
 
-// Database credentials
+// Database credentials (optional port & SSL for free cloud MySQL like TiDB / Aiven)
 define('DB_HOST', getenv('SAMBHAV_DB_HOST') ?: '127.0.0.1');
+define('DB_PORT', getenv('SAMBHAV_DB_PORT') ?: '3306');
 define('DB_USER', getenv('SAMBHAV_DB_USER') ?: 'root');
 define('DB_PASS', getenv('SAMBHAV_DB_PASS') !== false ? getenv('SAMBHAV_DB_PASS') : '');
+define('DB_SSL',  getenv('SAMBHAV_DB_SSL') === '1');
 
 function sambhav_db(string $dbName = 'sambhav_platform'): ?PDO {
     static $pool = [];
@@ -28,12 +30,18 @@ function sambhav_db(string $dbName = 'sambhav_platform'): ?PDO {
         return $pool[$dbName];
     }
     try {
-        $dsn = "mysql:host=" . DB_HOST . ";dbname={$dbName};charset=utf8mb4";
-        $pdo = new PDO($dsn, DB_USER, DB_PASS, [
+        $dsn = "mysql:host=" . DB_HOST . ";port=" . DB_PORT . ";dbname={$dbName};charset=utf8mb4";
+        $opts = [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES => false,
-        ]);
+            PDO::ATTR_TIMEOUT => 6,
+        ];
+        if (DB_SSL) {
+            $opts[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = false;
+            $opts[PDO::MYSQL_ATTR_SSL_CA] = '/etc/ssl/certs/ca-certificates.crt';
+        }
+        $pdo = new PDO($dsn, DB_USER, DB_PASS, $opts);
         $pool[$dbName] = $pdo;
         return $pdo;
     } catch (Throwable $e) {
