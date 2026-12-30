@@ -1,8 +1,8 @@
 <?php
 /**
  * Sambhav Contact Form Endpoint
- * - Saves every inquiry reliably in MySQL (sambhav_platform.contact_messages)
- * - Dispatches email to nayak.subham2426@gmail.com via PHP mail() when mail relay is available
+ * - Saves every inquiry reliably in MySQL (local XAMPP) or SQLite fallback (cloud)
+ * - Dispatches email to nayaksubham2426@gmail.com (never exposes the address publicly!)
  */
 require_once __DIR__ . '/../config/app.php';
 header('Content-Type: application/json; charset=utf-8');
@@ -37,45 +37,92 @@ if ($message === '' || mb_strlen($message) < 5) {
 }
 
 $saved = false;
+$msgId = 0;
 if ($pdo = sambhav_db('sambhav_platform')) {
     try {
-        $pdo->exec("CREATE TABLE IF NOT EXISTS contact_messages (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            name VARCHAR(120) NOT NULL,
-            email VARCHAR(160) NOT NULL,
-            subject VARCHAR(200) DEFAULT 'Sambhav Website Inquiry',
-            message TEXT NOT NULL,
-            emailed TINYINT(1) DEFAULT 0,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        if ($driver === 'mysql') {
+            $pdo->exec("CREATE TABLE IF NOT EXISTS contact_messages (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                name VARCHAR(120) NOT NULL,
+                email VARCHAR(160) NOT NULL,
+                subject VARCHAR(200) DEFAULT 'Sambhav Website Inquiry',
+                message TEXT NOT NULL,
+                emailed TINYINT(1) DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        } else {
+            $pdo->exec("CREATE TABLE IF NOT EXISTS contact_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                email TEXT NOT NULL,
+                subject TEXT DEFAULT 'Sambhav Website Inquiry',
+                message TEXT NOT NULL,
+                emailed INTEGER DEFAULT 0,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )");
+        }
         $stmt = $pdo->prepare("INSERT INTO contact_messages (name, email, subject, message) VALUES (?, ?, ?, ?)");
         $stmt->execute([$name, $email, $subject, $message]);
         $msgId = (int)$pdo->lastInsertId();
         $saved = true;
     } catch (Throwable $e) {
-        $msgId = 0;
+        $saved = false;
     }
 }
 
-$to = 'nayak.subham2426@gmail.com';
+$to = 'nayaksubham2426@gmail.com';
 $mailSubject = '[SAMBHAV Contact] ' . preg_replace('/[\r\n]+/', ' ', $subject);
-$mailBody = "New message from SAMBHAV website\n\n"
-    . "Name: {$name}\n"
-    . "Email: {$email}\n"
-    . "Date: " . date('Y-m-d H:i:s') . "\n\n"
-    . "Message:\n{$message}\n";
-$headers = "From: SAMBHAV Platform <no-reply@sambhav.local>\r\n"
-    . "Reply-To: " . preg_replace('/[\r\n]+/', '', $email) . "\r\n"
-    . "Content-Type: text/plain; charset=UTF-8\r\n";
-
 $emailed = false;
+
+// 1. Primary cloud delivery (works on Render Free without SMTP passwords!)
 try {
-    $emailed = @mail($to, $mailSubject, $mailBody, $headers);
+    $fsPayload = json_encode([
+        'name' => $name,
+        'email' => $email,
+        '_replyto' => $email,
+        '_subject' => $mailSubject,
+        'message' => $message,
+        '_template' => 'table',
+    ]);
+    $fsCtx = stream_context_create([
+        'http' => [
+            'method' => 'POST',
+            'header' => "Content-Type: application/json\r\nAccept: application/json\r\nOrigin: https://sambhav-ultimate.onrender.com\r\nReferer: https://sambhav-ultimate.onrender.com/\r\n",
+            'content' => $fsPayload,
+            'timeout' => 6,
+            'ignore_errors' => true,
+        ],
+    ]);
+    $fsResp = @file_get_contents('https://formsubmit.co/ajax/' . $to, false, $fsCtx);
+    if ($fsResp) {
+        $fsJson = json_decode($fsResp, true);
+        if (!empty($fsJson['success']) && $fsJson['success'] !== 'false') {
+            $emailed = true;
+        }
+    }
 } catch (Throwable $e) {
     $emailed = false;
 }
 
-if ($emailed && $saved && !empty($msgId) && isset($pdo)) {
+// 2. Backup local SMTP / sendmail relay when available
+if (!$emailed) {
+    $mailBody = "New message from SAMBHAV website\n\n"
+        . "Name: {$name}\n"
+        . "Email: {$email}\n"
+        . "Date: " . date('Y-m-d H:i:s') . "\n\n"
+        . "Message:\n{$message}\n";
+    $headers = "From: SAMBHAV Platform <no-reply@sambhav.local>\r\n"
+        . "Reply-To: " . preg_replace('/[\r\n]+/', '', $email) . "\r\n"
+        . "Content-Type: text/plain; charset=UTF-8\r\n";
+    try {
+        $emailed = @mail($to, $mailSubject, $mailBody, $headers);
+    } catch (Throwable $e) {
+        $emailed = false;
+    }
+}
+
+if ($emailed && $saved && $msgId > 0 && isset($pdo)) {
     try {
         $pdo->prepare("UPDATE contact_messages SET emailed = 1 WHERE id = ?")->execute([$msgId]);
     } catch (Throwable $e) {}
@@ -86,11 +133,13 @@ if ($saved || $emailed) {
         'ok' => true,
         'saved' => $saved,
         'emailed' => $emailed,
-        'recipient' => $to,
         'message' => $emailed
-            ? 'Thank you. Your message has been sent to our team.'
-            : 'Thank you. Your message has been saved and queued for our team at ' . $to . '.',
+            ? 'Thank you! Your message has been sent to our team.'
+            : 'Thank you! Your message has been received and saved for our team.',
     ]);
 } else {
-    echo json_encode(['ok' => false, 'error' => 'Could not save your message right now. Please email ' . $to . ' directly.']);
+    echo json_encode([
+        'ok' => false,
+        'error' => 'Could not send your message right now. Please try again shortly.',
+    ]);
 }

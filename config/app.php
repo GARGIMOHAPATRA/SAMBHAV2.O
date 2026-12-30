@@ -84,8 +84,25 @@ function sambhav_sqlite_platform(): ?PDO {
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL,
                 email TEXT NOT NULL,
-                subject TEXT DEFAULT '',
+                subject TEXT DEFAULT 'Sambhav Website Inquiry',
                 message TEXT NOT NULL,
+                emailed INTEGER DEFAULT 0,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS webrtc_signals (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                room_id TEXT NOT NULL,
+                sender_id TEXT NOT NULL,
+                msg_type TEXT NOT NULL,
+                payload TEXT,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS sign_captions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                room_id TEXT NOT NULL,
+                sender_id TEXT NOT NULL,
+                sign_label TEXT NOT NULL,
+                confidence REAL DEFAULT 0,
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
             );
         ");
@@ -131,7 +148,7 @@ function sambhav_db(string $dbName = 'sambhav_platform'): ?PDO {
     } catch (Throwable $e) {
         // Automatic ultra-fast embedded SQLite fallback ONLY when MySQL is unavailable (e.g. cloud free tier).
         // Local XAMPP always connects to real MySQL above and never hits this branch.
-        if ($dbName === 'sambhav_platform') {
+        if ($dbName === 'sambhav_platform' || $dbName === 'sambhav_isl') {
             $fb = sambhav_sqlite_platform();
             $pool[$dbName] = $fb;
             return $fb;
