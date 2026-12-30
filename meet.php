@@ -330,7 +330,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     localVideo.srcObject = localStream;
   } catch (_) { Sambhav.toast('Allow camera and microphone permissions to join.'); }
 
-  let signClient = null;
+  let signClient = null, lastEmittedSign = '';
   if (ROLE === 'deaf') {
     signClient = new SambhavSignClient({
       videoEl: localVideo, overlayEl: document.getElementById('localOverlay'), threshold: 0.35,
@@ -340,7 +340,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         document.getElementById('dotRH')?.classList.toggle('on', !!(lm && (lm.rh || lm.right_hand)));
       },
       onEmitSign: (label, conf) => {
-        const clean = String(label).replace(/_/g, ' ');
+        const clean = String(label || '').replace(/_/g, ' ').trim();
+        if (!clean || clean.toLowerCase() === lastEmittedSign.toLowerCase()) return;
+        lastEmittedSign = clean;
         sendOutgoing('sign', clean);
         signClient.queueSignSpeech(clean, true);
         fetch('api/signaling.php?action=save_caption', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ room_id: ROOM, sender_id: MY_ID, sign_label: clean, confidence: conf || 0 }) }).catch(() => {});
@@ -357,7 +359,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function setupPC(isInit) {
     if (pc) return;
-    pc = new RTCPeerConnection({ iceServers: [] });
+    const iceServers = (navigator.onLine !== false)
+      ? [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }]
+      : [];
+    pc = new RTCPeerConnection({ iceServers });
     if (localStream) localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
     pc.ontrack = (ev) => {
       remoteVideo.srcObject = ev.streams[0];
