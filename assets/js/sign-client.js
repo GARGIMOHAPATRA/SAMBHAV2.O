@@ -99,13 +99,17 @@
         await this.videoEl.play().catch(() => {});
       }
 
-      // Auto-detect active Sign Recognition port (8767 preferred, fallback 8765)
+      // Auto-detect active Sign Recognition URL (cloud wss:// on Render, local ws://127.0.0.1:8767 on XAMPP)
       if (!this.explicitUrl) {
         try {
           const sr = await fetch('api/status.php', { cache: 'no-store' });
           const sj = await sr.json();
-          const p = sj && sj.services && sj.services.sign_recog && sj.services.sign_recog.port;
-          if (p) this.wsUrl = 'ws://' + this.host + ':' + p + '/ws/recognize';
+          const svc = sj && sj.services && sj.services.sign_recog;
+          if (svc && svc.ws_url && svc.remote) {
+            this.wsUrl = svc.ws_url;
+          } else if (svc && svc.port) {
+            this.wsUrl = 'ws://' + this.host + ':' + svc.port + '/ws/recognize';
+          }
         } catch (_) {}
       }
 

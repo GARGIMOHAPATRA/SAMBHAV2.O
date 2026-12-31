@@ -14,8 +14,8 @@ define('SAMBHAV_TAGLINE', 'Voicing Every Gesture · From Zero to Hero');
 // Offline Python AI service endpoints (zero port collisions)
 define('SAMBHAV_WHISPER_URL', 'http://127.0.0.1:8765');   // Avatar whisper_server.py
 define('SAMBHAV_NLP_URL',     'http://127.0.0.1:8766');   // Avatar nlp_server.py
-define('SAMBHAV_SIGN_WS_URL', 'ws://127.0.0.1:8767');     // Sign Recognition server_ws.py
-define('SAMBHAV_SIGN_HTTP_URL', 'http://127.0.0.1:8767');
+define('SAMBHAV_SIGN_WS_URL', getenv('SAMBHAV_SIGN_WS_URL') ?: 'ws://127.0.0.1:8767');     // Sign Recognition server_ws.py
+define('SAMBHAV_SIGN_HTTP_URL', getenv('SAMBHAV_SIGN_HTTP_URL') ?: 'http://127.0.0.1:8767');
 
 // Database credentials (optional port & SSL for free cloud MySQL like TiDB / Aiven)
 define('DB_HOST', getenv('SAMBHAV_DB_HOST') ?: '127.0.0.1');
