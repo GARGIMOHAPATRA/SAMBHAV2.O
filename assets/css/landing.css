@@ -424,11 +424,29 @@ body.cosmic-body {
   .cx-pipe-track { display: none; }
 }
 @media (max-width: 720px) {
+  html, body { overflow-x: hidden; max-width: 100%; }
+  .cx-nav-in { padding: 10px 14px; gap: 8px; }
+  .cx-brand img { height: 34px !important; max-width: 132px; object-fit: contain; }
   .cx-links { display: none; }
+  .cx-nav-r { gap: 6px; }
+  .cx-nav-r .cx-btn-sm { padding: 7px 11px; font-size: 0.74rem; }
+  .cx-ico { width: 34px; height: 34px; }
+  .cx-wrap { padding: 0 14px; }
+  .cx-hero { padding: 88px 0 38px; }
+  .cx-h1 { font-size: clamp(1.72rem, 7.6vw, 2.3rem); line-height: 1.1; }
+  .cx-h2 { font-size: clamp(1.42rem, 6.2vw, 1.95rem); }
+  .cx-hero-sub { font-size: 0.92rem; }
+  .cx-hero-ctas { flex-direction: column; align-items: stretch; }
+  .cx-hero-ctas .cx-btn { justify-content: center; width: 100%; }
   .cx-dock, .cx-pipe-nodes, .cx-art-2, .cx-art-4, .cx-exh-grid, .cx-hero-feats, .cx-photo-grid, .cx-foot-cols, .cx-stat-cards { grid-template-columns: 1fr; }
+  .cx-mock-split { grid-template-columns: 1fr !important; }
+  .cx-mock-av { height: 220px; }
   .cx-profile-card { flex-direction: column; }
-  .cx-avatar-stage { height: 380px; }
-  .cx-testi-stage { height: 290px; }
-  .cx-tcard { height: 270px; }
-  .cx-fa { padding: 0 20px 18px; }
+  .cx-profile-img { width: 100% !important; height: 260px !important; }
+  .cx-avatar-stage { height: 340px; }
+  .cx-testi-stage { height: 270px; }
+  .cx-tcard { height: 250px; }
+  .cx-fa { padding: 0 16px 16px; }
+  .cx-lb-nav { width: 40px; height: 40px; }
+  .cx-lb-close { top: 12px; right: 12px; }
 }

@@ -441,10 +441,32 @@ html[data-a11y-guide="1"] #sambhavReadingGuide { display: block; }
   .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 860px) {
-  .app-sidebar { transform: translateX(-100%); box-shadow: var(--shadow-lg); }
+  html, body { overflow-x: hidden; max-width: 100%; }
+  .app-sidebar { transform: translateX(-100%); width: 256px !important; box-shadow: var(--shadow-lg); }
   .app-sidebar.open { transform: translateX(0); }
-  .app-main { margin-left: 0; }
+  .app-sidebar.open .nav-label,
+  .app-sidebar.open .user-meta,
+  .app-sidebar.open .brand-sub { opacity: 1 !important; pointer-events: auto !important; }
+  .app-main { margin-left: 0 !important; width: 100%; }
+  .app-topbar { padding: 10px 14px; }
   .mobile-menu-btn { display: inline-flex; }
-  .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
-  .app-content { padding: 16px 14px 52px; }
+  .grid-2, .grid-3, .grid-4,
+  #translateGrid, #textPanelInner, #signPanelInner,
+  .app-content > .grid-2 { grid-template-columns: 1fr !important; }
+  .avatar-stage { height: 320px !important; }
+  #signVideo { object-fit: cover; }
+  .app-content { padding: 14px 12px 76px; }
+  .tab-row { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; }
+  .tab-btn { white-space: nowrap; }
+  .vc-shell { grid-template-columns: 1fr !important; }
+  .vc-stage { min-height: 360px !important; }
+  .vc-controls { flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .chatbot-drawer { width: calc(100vw - 20px) !important; right: 10px !important; bottom: 72px !important; height: 70vh !important; max-height: 520px; }
+  .modal-card, .modal { width: calc(100vw - 24px) !important; max-width: none !important; max-height: 88vh; overflow-y: auto; }
+  .fab-dock { right: 12px !important; bottom: 12px !important; gap: 8px !important; }
+}
+@media (max-width: 480px) {
+  .avatar-stage { height: 280px !important; }
+  .card { border-radius: 16px; }
+  .btn, .btn-sm { min-height: 38px; }
 }

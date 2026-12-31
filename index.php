@@ -81,10 +81,15 @@ $indiaPins = [
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#060A12">
+  <link rel="icon" type="image/png" sizes="32x32" href="<?php echo e(app_url('assets/img/favicon-32.png')); ?>">
+  <link rel="icon" type="image/png" sizes="180x180" href="<?php echo e(app_url('assets/img/favicon-180.png')); ?>">
+  <link rel="apple-touch-icon" sizes="180x180" href="<?php echo e(app_url('assets/img/favicon-180.png')); ?>">
+  <link rel="shortcut icon" href="<?php echo e(app_url('favicon.ico')); ?>">
   <title>SAMBHAV — Indian Sign Language AI Platform</title>
-  <link rel="stylesheet" href="<?php echo e(app_url('assets/css/sambhav.css')); ?>?v=8">
-  <link rel="stylesheet" href="<?php echo e(app_url('assets/css/landing.css')); ?>?v=9">
+  <link rel="stylesheet" href="<?php echo e(app_url('assets/css/sambhav.css')); ?>?v=5">
+  <link rel="stylesheet" href="<?php echo e(app_url('assets/css/landing.css')); ?>?v=10">
 </head>
 <body class="cosmic-body">
 
