@@ -61,6 +61,15 @@
       this._lastSpoken = { text: '', ts: 0 };
       this._phraseBuf = [];
       this._phraseTimer = null;
+
+      // Smooth 60 FPS interpolated skeleton renderer state (display-only; model untouched!)
+      this._skelState = {
+        pose: { cur: null, target: null, alpha: 0, lastSeen: 0 },
+        lh:   { cur: null, target: null, alpha: 0, lastSeen: 0 },
+        rh:   { cur: null, target: null, alpha: 0, lastSeen: 0 },
+      };
+      this._renderRaf = null;
+      this._lastRenderTs = 0;
     }
 
     async start(existingStream = null) {
@@ -131,6 +140,7 @@
         this.onStatus('live', 'AI Connected · Initializing model…');
         if (this.preprocess !== 'normal') this.setPreprocess(this.preprocess);
         if (this.threshold !== 0.35) this.setThreshold(this.threshold);
+        this._startRenderLoop();
         this._startWatchdog();
         this._sendNextFrame();
       };
@@ -252,43 +262,129 @@
       if (this.watchdogTimer) { clearInterval(this.watchdogTimer); this.watchdogTimer = null; }
     }
 
+    _updateTarget(slot, pts, now) {
+      if (Array.isArray(pts) && pts.length) {
+        slot.target = pts;
+        slot.lastSeen = now;
+        if (!slot.cur || slot.cur.length !== pts.length || slot.alpha < 0.08) {
+          // Fresh hand entry: snap cleanly (never fly in from edge)
+          slot.cur = pts.map(p => (p && p.length >= 2 ? [p[0], p[1]] : null));
+        }
+      } else {
+        slot.target = null;
+      }
+    }
+
     _drawLandmarks(lm) {
+      const now = performance.now();
+      if (!lm) {
+        this._skelState.pose.target = null;
+        this._skelState.lh.target = null;
+        this._skelState.rh.target = null;
+        return;
+      }
+      this._updateTarget(this._skelState.pose, lm.pose, now);
+      this._updateTarget(this._skelState.lh, lm.lh || lm.left_hand, now);
+      this._updateTarget(this._skelState.rh, lm.rh || lm.right_hand, now);
+      if (!this._renderRaf && this.running) this._startRenderLoop();
+    }
+
+    _startRenderLoop() {
+      if (this._renderRaf) return;
+      this._lastRenderTs = performance.now();
+      const tick = (now) => {
+        if (!this.running) { this._renderRaf = null; return; }
+        const dt = Math.min(0.05, Math.max(0.004, (now - this._lastRenderTs) / 1000));
+        this._lastRenderTs = now;
+        this._renderSmoothSkeleton(now, dt);
+        this._renderRaf = requestAnimationFrame(tick);
+      };
+      this._renderRaf = requestAnimationFrame(tick);
+    }
+
+    _stopRenderLoop() {
+      if (this._renderRaf) { cancelAnimationFrame(this._renderRaf); this._renderRaf = null; }
+      for (const k of ['pose', 'lh', 'rh']) {
+        this._skelState[k].cur = null;
+        this._skelState[k].target = null;
+        this._skelState[k].alpha = 0;
+        this._skelState[k].lastSeen = 0;
+      }
+    }
+
+    _renderSmoothSkeleton(now, dt) {
       const c = this.overlayEl;
       if (!c) return;
       const ctx = c.getContext('2d');
       const rect = c.getBoundingClientRect();
-      const W = Math.max(1, Math.round(rect.width || c.width || 480));
-      const H = Math.max(1, Math.round(rect.height || c.height || 360));
-      if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
-      ctx.clearRect(0, 0, W, H);
-      if (!lm) return;
+      const cssW = Math.max(1, Math.round(rect.width || 480));
+      const cssH = Math.max(1, Math.round(rect.height || 360));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const pw = Math.round(cssW * dpr), ph = Math.round(cssH * dpr);
+      if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, cssW, cssH);
 
-      const drawSkel = (pts, conns, lineCol, dotCol, lw) => {
-        if (!Array.isArray(pts) || !pts.length) return;
-        ctx.strokeStyle = lineCol;
-        ctx.lineWidth = lw;
+      const fadeOutMs = 220;
+      const specs = [
+        { key: 'pose', conns: POSE_CONN, line: '245,197,66', dot: '255,217,102', lw: 2.0, r: 2.8 },
+        { key: 'lh',   conns: HAND_CONN, line: '45,212,191', dot: '94,234,212',  lw: 2.3, r: 3.1 },
+        { key: 'rh',   conns: HAND_CONN, line: '167,139,250', dot: '221,214,254', lw: 2.3, r: 3.1 },
+      ];
+
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      for (const sp of specs) {
+        const slot = this._skelState[sp.key];
+        const age = now - slot.lastSeen;
+        if (slot.target) {
+          // Smooth fade-in
+          slot.alpha = Math.min(1, slot.alpha + dt * 9.0);
+        } else if (age > 45) {
+          // Graceful fade-out instead of glitchy flashing on/off!
+          slot.alpha = Math.max(0, slot.alpha - (dt * 1000) / fadeOutMs);
+          if (slot.alpha <= 0.01) { slot.cur = null; continue; }
+        }
+        if (!slot.cur || slot.alpha <= 0.01) continue;
+
+        // Adaptive exponential joint smoothing (kills micro-jitter, keeps fast waves responsive)
+        if (slot.target && slot.target.length === slot.cur.length) {
+          for (let i = 0; i < slot.cur.length; i++) {
+            const tp = slot.target[i];
+            if (!tp || tp.length < 2) continue;
+            if (!slot.cur[i]) { slot.cur[i] = [tp[0], tp[1]]; continue; }
+            const dx = tp[0] - slot.cur[i][0];
+            const dy = tp[1] - slot.cur[i][1];
+            const dist = Math.hypot(dx, dy);
+            // Tiny dead-zone filters sensor wobble when hand is held still
+            if (dist < 0.0022) continue;
+            const speedGain = dist > 0.04 ? 0.58 : (dist > 0.015 ? 0.40 : 0.24);
+            const k = 1 - Math.pow(1 - speedGain, dt * 60);
+            slot.cur[i][0] += dx * k;
+            slot.cur[i][1] += dy * k;
+          }
+        }
+
+        const pts = slot.cur;
+        ctx.strokeStyle = `rgba(${sp.line}, ${(slot.alpha * 0.88).toFixed(3)})`;
+        ctx.lineWidth = sp.lw;
         ctx.beginPath();
-        for (const [a, b] of conns) {
+        for (const [a, b] of sp.conns) {
           if (!pts[a] || !pts[b]) continue;
-          ctx.moveTo((1 - pts[a][0]) * W, pts[a][1] * H);
-          ctx.lineTo((1 - pts[b][0]) * W, pts[b][1] * H);
+          ctx.moveTo((1 - pts[a][0]) * cssW, pts[a][1] * cssH);
+          ctx.lineTo((1 - pts[b][0]) * cssW, pts[b][1] * cssH);
         }
         ctx.stroke();
-        ctx.fillStyle = dotCol;
+
+        ctx.fillStyle = `rgba(${sp.dot}, ${(slot.alpha * 0.96).toFixed(3)})`;
         for (const p of pts) {
           if (!p || p.length < 2) continue;
           ctx.beginPath();
-          ctx.arc((1 - p[0]) * W, p[1] * H, 3.0, 0, Math.PI * 2);
+          ctx.arc((1 - p[0]) * cssW, p[1] * cssH, sp.r, 0, Math.PI * 2);
           ctx.fill();
         }
-      };
-
-      // Support exact server_ws.py keys: pose, lh, rh (and graceful fallback)
-      const lh = lm.lh || lm.left_hand;
-      const rh = lm.rh || lm.right_hand;
-      drawSkel(lm.pose, POSE_CONN, 'rgba(245,197,66,0.85)', '#FFD966', 2.0);
-      drawSkel(lh, HAND_CONN, 'rgba(185,255,208,0.92)', '#22E078', 2.1);
-      drawSkel(rh, HAND_CONN, 'rgba(255,195,145,0.92)', '#F08234', 2.1);
+      }
     }
 
     speak(text, force = false) {
@@ -344,6 +440,7 @@
       this.running = false;
       this.waitingForReply = false;
       this._stopWatchdog();
+      this._stopRenderLoop();
       clearTimeout(this._phraseTimer);
       if (this.ws) { try { this.ws.close(); } catch (_) {} this.ws = null; }
       if (this._ownsStream && this.stream) this.stream.getTracks().forEach(t => t.stop());
