@@ -154,7 +154,7 @@ require_once __DIR__ . '/includes/app_shell_start.php';
 </div>
 
 <script src="<?php echo e(app_url('assets/js/offline-mic.js')); ?>?v=6"></script>
-<script src="<?php echo e(app_url('assets/js/sign-client.js')); ?>?v=5"></script>
+<script src="<?php echo e(app_url('assets/js/sign-client.js')); ?>?v=6"></script>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
   const pText = document.getElementById('panelTextToIsl');
