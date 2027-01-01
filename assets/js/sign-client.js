@@ -68,6 +68,7 @@
         lh:   { cur: null, target: null, alpha: 0, lastSeen: 0 },
         rh:   { cur: null, target: null, alpha: 0, lastSeen: 0 },
       };
+      this.isRemote = false;
       this._renderRaf = null;
       this._lastRenderTs = 0;
     }
@@ -116,8 +117,10 @@
           const svc = sj && sj.services && sj.services.sign_recog;
           if (svc && svc.ws_url && svc.remote) {
             this.wsUrl = svc.ws_url;
+            this.isRemote = true;
           } else if (svc && svc.port) {
             this.wsUrl = 'ws://' + this.host + ':' + svc.port + '/ws/recognize';
+            this.isRemote = false;
           }
         } catch (_) {}
       }
@@ -325,7 +328,11 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, cssW, cssH);
 
-      const fadeOutMs = 220;
+      // Never draw stale/delayed server skeleton lines over live video on high-latency cloud connections!
+      if (this.isRemote || this.roundTripMs > 280) {
+        return;
+      }
+
       const specs = [
         { key: 'pose', conns: POSE_CONN, line: '245,197,66', dot: '255,217,102', lw: 2.0, r: 2.8 },
         { key: 'lh',   conns: HAND_CONN, line: '45,212,191', dot: '94,234,212',  lw: 2.3, r: 3.1 },
@@ -337,37 +344,32 @@
 
       for (const sp of specs) {
         const slot = this._skelState[sp.key];
-        const age = now - slot.lastSeen;
-        if (slot.target) {
-          // Smooth fade-in
-          slot.alpha = Math.min(1, slot.alpha + dt * 9.0);
-        } else if (age > 45) {
-          // Graceful fade-out instead of glitchy flashing on/off!
-          slot.alpha = Math.max(0, slot.alpha - (dt * 1000) / fadeOutMs);
-          if (slot.alpha <= 0.01) { slot.cur = null; continue; }
+        if (!slot.target) {
+          // Immediately clear when hand leaves the frame — zero ghost trailing!
+          slot.cur = null;
+          slot.alpha = 0;
+          continue;
         }
-        if (!slot.cur || slot.alpha <= 0.01) continue;
+        slot.alpha = 1;
+        if (!slot.cur || slot.cur.length !== slot.target.length) continue;
 
-        // Adaptive exponential joint smoothing (kills micro-jitter, keeps fast waves responsive)
-        if (slot.target && slot.target.length === slot.cur.length) {
-          for (let i = 0; i < slot.cur.length; i++) {
-            const tp = slot.target[i];
-            if (!tp || tp.length < 2) continue;
-            if (!slot.cur[i]) { slot.cur[i] = [tp[0], tp[1]]; continue; }
-            const dx = tp[0] - slot.cur[i][0];
-            const dy = tp[1] - slot.cur[i][1];
-            const dist = Math.hypot(dx, dy);
-            // Tiny dead-zone filters sensor wobble when hand is held still
-            if (dist < 0.0022) continue;
-            const speedGain = dist > 0.04 ? 0.58 : (dist > 0.015 ? 0.40 : 0.24);
-            const k = 1 - Math.pow(1 - speedGain, dt * 60);
-            slot.cur[i][0] += dx * k;
-            slot.cur[i][1] += dy * k;
-          }
+        // Tight responsive smoothing (kills jitter without trailing lag!)
+        for (let i = 0; i < slot.cur.length; i++) {
+          const tp = slot.target[i];
+          if (!tp || tp.length < 2) { slot.cur[i] = null; continue; }
+          if (!slot.cur[i]) { slot.cur[i] = [tp[0], tp[1]]; continue; }
+          const dx = tp[0] - slot.cur[i][0];
+          const dy = tp[1] - slot.cur[i][1];
+          const dist = Math.hypot(dx, dy);
+          if (dist < 0.002) continue;
+          const gain = dist > 0.03 ? 0.82 : 0.55;
+          const k = 1 - Math.pow(1 - gain, dt * 60);
+          slot.cur[i][0] += dx * k;
+          slot.cur[i][1] += dy * k;
         }
 
         const pts = slot.cur;
-        ctx.strokeStyle = `rgba(${sp.line}, ${(slot.alpha * 0.88).toFixed(3)})`;
+        ctx.strokeStyle = `rgba(${sp.line}, 0.88)`;
         ctx.lineWidth = sp.lw;
         ctx.beginPath();
         for (const [a, b] of sp.conns) {
@@ -377,7 +379,7 @@
         }
         ctx.stroke();
 
-        ctx.fillStyle = `rgba(${sp.dot}, ${(slot.alpha * 0.96).toFixed(3)})`;
+        ctx.fillStyle = `rgba(${sp.dot}, 0.96)`;
         for (const p of pts) {
           if (!p || p.length < 2) continue;
           ctx.beginPath();

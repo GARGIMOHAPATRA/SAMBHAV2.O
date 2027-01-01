@@ -243,7 +243,7 @@ require_once __DIR__ . '/includes/head.php';
 </div>
 
 <script src="<?php echo e(app_url('assets/js/offline-mic.js')); ?>?v=6"></script>
-<script src="<?php echo e(app_url('assets/js/sign-client.js')); ?>?v=7"></script>
+<script src="<?php echo e(app_url('assets/js/sign-client.js')); ?>?v=8"></script>
 <script>
 document.addEventListener('DOMContentLoaded', async () => {
   const ROOM = <?php echo json_encode($room); ?>;
