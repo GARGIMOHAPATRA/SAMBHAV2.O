@@ -350,11 +350,15 @@ document.addEventListener('DOMContentLoaded', async () => {
       },
       onEmitSign: (label, conf) => {
         const clean = String(label || '').replace(/_/g, ' ').trim();
-        if (!clean || clean.toLowerCase() === lastEmittedSign.toLowerCase()) return;
+        const low = clean.toLowerCase();
+        const c = Number(conf || 0);
+        const REAL_SHORT = new Set(['hi','ok','no','go','me','we','up','in','on','my','do','is','it','to','he','she','yes']);
+        if (!clean || (c > 0 && c < 0.52) || (low.length <= 2 && !REAL_SHORT.has(low))) return;
+        if (low === lastEmittedSign.toLowerCase()) return;
         lastEmittedSign = clean;
         sendOutgoing('sign', clean);
         signClient.queueSignSpeech(clean, true);
-        fetch('api/signaling.php?action=save_caption', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ room_id: ROOM, sender_id: MY_ID, sign_label: clean, confidence: conf || 0 }) }).catch(() => {});
+        fetch('api/signaling.php?action=save_caption', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ room_id: ROOM, sender_id: MY_ID, sign_label: clean, confidence: c }) }).catch(() => {});
       }
     });
     if (localStream && localStream.getVideoTracks().length) signClient.start(localStream).catch(() => {});

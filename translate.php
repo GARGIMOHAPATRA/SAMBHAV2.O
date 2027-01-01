@@ -141,9 +141,11 @@ require_once __DIR__ . '/includes/app_shell_start.php';
           </div>
         </div>
 
-        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
           <button type="button" id="speakBtn" class="btn btn-sm btn-outline"><?php echo ic('volume', 15); ?> Speak</button>
           <button type="button" id="stopSpeakBtn" class="btn btn-sm btn-ghost">Stop Voice</button>
+          <button type="button" id="undoSentenceBtn" class="btn btn-sm btn-outline">Undo</button>
+          <button type="button" id="clearSentenceBtn" class="btn btn-sm btn-danger">Clear</button>
           <label style="font-size:0.8rem;color:var(--text-muted);display:inline-flex;align-items:center;gap:7px;margin-left:auto;cursor:pointer">
             <input type="checkbox" id="autoSpeakChk" checked style="accent-color:var(--teal);width:15px;height:15px"> Auto Voice
           </label>
@@ -300,23 +302,31 @@ document.addEventListener('DOMContentLoaded', () => {
     },
     onPrediction: (p) => {
       if (p.state === 'idle' || !p.current_label) { livePred.textContent = 'Waiting for sign'; return; }
+      const conf = Number(p.confidence || 0);
+      if (conf < 0.50) { livePred.textContent = 'Detecting sign...'; return; }
       const lbl = String(p.current_label).replace(/_/g, ' ').trim();
       const nice = lbl.charAt(0).toUpperCase() + lbl.slice(1).toLowerCase();
       livePred.textContent = nice;
     },
     onEmitSign: (label, conf) => {
       const clean = String(label || '').replace(/_/g, ' ').trim();
+      const low = clean.toLowerCase();
+      const c = Number(conf || 0);
       if (!clean) return;
-      // Instant frontend dedup only — zero model change, zero delay/threshold added!
+      // Zero-delay quality guard: filter uncertain guesses & stray 1-2 char fragments (like "CL")
+      const REAL_SHORT = new Set(['hi','ok','no','go','me','we','up','in','on','my','do','is','it','to','he','she','yes']);
+      if (c > 0 && c < 0.52) return;
+      if (low.length <= 2 && !REAL_SHORT.has(low)) return;
+      // Instant consecutive duplicate suppression (zero waiting delay!)
       const prev = signedList.length ? signedList[signedList.length - 1] : '';
-      if (prev.toLowerCase() === clean.toLowerCase()) return;
+      if (prev.toLowerCase() === low) return;
       signedList.push(clean);
       renderWords();
       composed.value = signedList.join(' ');
       if (document.getElementById('autoSpeakChk').checked) client.queueSignSpeech(clean, true);
       fetch('api/signaling.php?action=save_caption', {
         method: 'POST', headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({ room_id: 'solo', sender_id: 'local', sign_label: clean, confidence: conf || 0 })
+        body: JSON.stringify({ room_id: 'solo', sender_id: 'local', sign_label: clean, confidence: c })
       }).catch(() => {});
     },
     onGuidance: (tip) => {
@@ -374,8 +384,25 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  document.getElementById('undoSignBtn').addEventListener('click', () => { signedList.pop(); client.undo(); renderWords(); composed.value = signedList.join(' '); });
-  document.getElementById('clearSignBtn').addEventListener('click', () => { signedList = []; client.clear(); renderWords(); composed.value = ''; });
+  const doUndoSign = () => {
+    signedList.pop();
+    client.stopSpeak();
+    client.undo();
+    renderWords();
+    composed.value = signedList.join(' ');
+  };
+  const doClearSign = () => {
+    signedList = [];
+    client.stopSpeak();
+    client.clear();
+    renderWords();
+    composed.value = '';
+    livePred.textContent = camOn ? 'Waiting for sign' : 'Standby';
+  };
+  document.getElementById('undoSignBtn').addEventListener('click', doUndoSign);
+  document.getElementById('clearSignBtn').addEventListener('click', doClearSign);
+  document.getElementById('undoSentenceBtn').addEventListener('click', doUndoSign);
+  document.getElementById('clearSentenceBtn').addEventListener('click', doClearSign);
   document.getElementById('speakBtn').addEventListener('click', () => client.speak(composed.value || signedList.join(' '), true));
   document.getElementById('stopSpeakBtn').addEventListener('click', () => client.stopSpeak());
   document.getElementById('sendToAvatarBtn').addEventListener('click', () => {
