@@ -424,6 +424,47 @@
     document.querySelectorAll('.faq-q').forEach(btn => {
       btn.addEventListener('click', () => btn.parentElement.classList.toggle('open'));
     });
+
+    // Universal scroll-position persistence so refreshing stays EXACTLY where you were!
+    try {
+      const scrollKey = 'sambhav_scroll:' + location.pathname + location.search;
+      const savedRaw = sessionStorage.getItem(scrollKey);
+      const saveScroll = () => {
+        try {
+          const mainEl = document.querySelector('.app-main');
+          const contentEl = document.querySelector('.app-content');
+          const data = {
+            y: window.scrollY || window.pageYOffset || 0,
+            my: mainEl ? mainEl.scrollTop : 0,
+            cy: contentEl ? contentEl.scrollTop : 0,
+          };
+          sessionStorage.setItem(scrollKey, JSON.stringify(data));
+        } catch (_) {}
+      };
+      let st = null;
+      const onScroll = () => { clearTimeout(st); st = setTimeout(saveScroll, 80); };
+      window.addEventListener('scroll', onScroll, { passive: true });
+      window.addEventListener('beforeunload', saveScroll);
+      window.addEventListener('pagehide', saveScroll);
+      document.querySelector('.app-main')?.addEventListener('scroll', onScroll, { passive: true });
+      document.querySelector('.app-content')?.addEventListener('scroll', onScroll, { passive: true });
+
+      if (savedRaw) {
+        const s = JSON.parse(savedRaw);
+        if (s && (s.y > 0 || s.my > 0 || s.cy > 0)) {
+          if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+          const restore = () => {
+            if (s.y > 0) window.scrollTo(0, s.y);
+            const mainEl = document.querySelector('.app-main');
+            const contentEl = document.querySelector('.app-content');
+            if (mainEl && s.my > 0) mainEl.scrollTop = s.my;
+            if (contentEl && s.cy > 0) contentEl.scrollTop = s.cy;
+          };
+          requestAnimationFrame(restore);
+          window.addEventListener('load', () => setTimeout(restore, 60), { once: true });
+        }
+      }
+    } catch (_) {}
   });
 
   window.Sambhav = { toast, speak, stopSpeak, sendToAvatar, applyTheme, getPrefs };

@@ -171,6 +171,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function setMode(m) {
     document.querySelectorAll('[data-mode-btn]').forEach(b => b.classList.toggle('active', b.getAttribute('data-mode-btn') === m));
+    try {
+      const u = new URL(location.href);
+      if (u.searchParams.get('mode') !== m) {
+        u.searchParams.set('mode', m);
+        history.replaceState(null, '', u.pathname + u.search + u.hash);
+      }
+    } catch (_) {}
     if (m === 'text') {
       pText.style.display = 'block'; pSign.style.display = 'none'; grid.style.gridTemplateColumns = '1fr';
       textInner.style.gridTemplateColumns = window.innerWidth > 900 ? '1.12fr 0.88fr' : '1fr';

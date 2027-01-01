@@ -157,6 +157,6 @@
 </div>
 
 <div id="sambhavToast"></div>
-<script src="<?php echo e(app_url('assets/js/sambhav-core.js')); ?>?v=5"></script>
+<script src="<?php echo e(app_url('assets/js/sambhav-core.js')); ?>?v=6"></script>
 </body>
 </html>
