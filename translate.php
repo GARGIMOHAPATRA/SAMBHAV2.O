@@ -118,14 +118,31 @@ require_once __DIR__ . '/includes/app_shell_start.php';
         </div>
 
         <div id="guidanceBanner" style="display:none;position:absolute;bottom:74px;left:50%;transform:translateX(-50%);padding:7px 16px;border-radius:999px;background:rgba(45,212,191,0.92);color:#05221E;font-size:0.8rem;font-weight:700;white-space:nowrap"></div>
+
+        <!-- Visual End-to-End Sign Hold Loading Bar -->
+        <div id="signHoldWrap" style="position:absolute;left:0;right:0;bottom:0;height:6px;background:rgba(255,255,255,0.1);overflow:hidden;pointer-events:none">
+          <div id="signHoldBar" style="height:100%;width:0%;background:linear-gradient(90deg,#2DD4BF,#8B5CF6);transition:width 0.08s linear,background 0.15s ease"></div>
+        </div>
       </div>
 
       <!-- Clean Recognized Output Panel -->
       <div style="display:flex;flex-direction:column;gap:14px">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <span class="pill pill-neutral" id="lmPosePill"><span class="status-dot warn"></span> Pose</span>
-          <span class="pill pill-neutral" id="lmLhPill"><span class="status-dot warn"></span> Left Hand</span>
-          <span class="pill pill-neutral" id="lmRhPill"><span class="status-dot warn"></span> Right Hand</span>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span class="pill pill-neutral" id="lmPosePill"><span class="status-dot warn"></span> Pose</span>
+            <span class="pill pill-neutral" id="lmLhPill"><span class="status-dot warn"></span> Left Hand</span>
+            <span class="pill pill-neutral" id="lmRhPill"><span class="status-dot warn"></span> Right Hand</span>
+          </div>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.74rem;font-weight:700;color:var(--text-muted);white-space:nowrap">
+            Hold
+            <select id="holdTimeSel" class="select" style="width:auto;padding:4px 8px;font-size:0.74rem;border-radius:999px">
+              <option value="500">0.5s</option>
+              <option value="1000" selected>1.0s</option>
+              <option value="1500">1.5s</option>
+              <option value="2000">2.0s</option>
+              <option value="3000">3.0s</option>
+            </select>
+          </label>
         </div>
         <div id="signedWordsBox" class="card card-soft" style="flex:1;min-height:190px;max-height:245px;overflow-y:auto;padding:16px;display:flex;flex-wrap:wrap;align-content:flex-start;gap:8px">
           <div style="width:100%;color:var(--text-soft);font-size:0.86rem;margin:auto;text-align:center">
@@ -288,6 +305,41 @@ document.addEventListener('DOMContentLoaded', () => {
   const camIdleOverlay = document.getElementById('camIdleOverlay');
   let signedList = [], camOn = false;
 
+  const holdBar = document.getElementById('signHoldBar');
+  const holdSel = document.getElementById('holdTimeSel');
+  let holdMs = 1000;
+  try {
+    const savedHold = localStorage.getItem('sambhav_hold_ms');
+    if (savedHold && ['500','1000','1500','2000','3000'].includes(savedHold)) {
+      holdMs = parseInt(savedHold, 10);
+      holdSel.value = savedHold;
+    }
+  } catch (_) {}
+  holdSel.addEventListener('change', () => {
+    holdMs = parseInt(holdSel.value, 10) || 1000;
+    try { localStorage.setItem('sambhav_hold_ms', String(holdMs)); } catch (_) {}
+    resetHoldState();
+  });
+
+  let holdLabel = '', holdStartTs = 0, lockedLabel = '', lastEmitAt = 0;
+  function resetHoldState() {
+    holdLabel = ''; holdStartTs = 0;
+    holdBar.style.width = '0%';
+    holdBar.style.background = 'linear-gradient(90deg,#2DD4BF,#8B5CF6)';
+  }
+  function commitSign(label, conf) {
+    const clean = String(label || '').replace(/_/g, ' ').trim();
+    if (!clean) return;
+    signedList.push(clean);
+    renderWords();
+    composed.value = signedList.join(' ');
+    if (document.getElementById('autoSpeakChk').checked) client.queueSignSpeech(clean, true);
+    fetch('api/signaling.php?action=save_caption', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ room_id: 'solo', sender_id: 'local', sign_label: clean, confidence: Number(conf || 0) })
+    }).catch(() => {});
+  }
+
   const client = new SambhavSignClient({
     videoEl: signVideo,
     overlayEl: document.getElementById('signOverlay'),
@@ -308,23 +360,44 @@ document.addEventListener('DOMContentLoaded', () => {
       setDot('lmRhPill', !!(lm && (lm.rh || lm.right_hand)), 'Right Hand');
     },
     onPrediction: (p) => {
-      if (p.state === 'idle' || !p.current_label) { livePred.textContent = 'Waiting for sign'; return; }
-      const lbl = String(p.current_label).replace(/_/g, ' ').trim();
-      const nice = lbl.charAt(0).toUpperCase() + lbl.slice(1).toLowerCase();
+      if (p.state === 'idle' || !p.current_label) {
+        livePred.textContent = 'Waiting for sign';
+        lockedLabel = '';
+        resetHoldState();
+        return;
+      }
+      const raw = String(p.current_label).replace(/_/g, ' ').trim();
+      const key = raw.toLowerCase();
+      const nice = raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase();
       const pct = Math.round(Number(p.confidence || 0) * 100);
       livePred.textContent = nice + ' · ' + pct + '%';
+
+      // Hold-to-lock bar: prevents "L L L L L" when holding one sign for 3-4 seconds!
+      if (lockedLabel && key === lockedLabel) {
+        holdBar.style.width = '100%';
+        holdBar.style.background = '#34D399';
+        return;
+      }
+      const now = Date.now();
+      if (key !== holdLabel) {
+        lockedLabel = '';
+        holdLabel = key;
+        holdStartTs = now;
+        holdBar.style.width = '8%';
+        holdBar.style.background = 'linear-gradient(90deg,#2DD4BF,#8B5CF6)';
+        return;
+      }
+      const progress = Math.min(1, (now - holdStartTs) / Math.max(200, holdMs));
+      holdBar.style.width = Math.round(progress * 100) + '%';
+      if (progress >= 1) {
+        lockedLabel = key;
+        lastEmitAt = now;
+        holdBar.style.background = '#34D399';
+        commitSign(raw, p.confidence || 0);
+      }
     },
-    onEmitSign: (label, conf) => {
-      const clean = String(label || '').replace(/_/g, ' ').trim();
-      if (!clean) return;
-      signedList.push(clean);
-      renderWords();
-      composed.value = signedList.join(' ');
-      if (document.getElementById('autoSpeakChk').checked) client.queueSignSpeech(clean, true);
-      fetch('api/signaling.php?action=save_caption', {
-        method: 'POST', headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({ room_id: 'solo', sender_id: 'local', sign_label: clean, confidence: Number(conf || 0) })
-      }).catch(() => {});
+    onEmitSign: () => {
+      // Handled smoothly by the user-configurable Hold Time bar above so holding 3-4s never spams repeats!
     },
     onGuidance: (tip) => {
       if (tip && tip.text) {
@@ -354,6 +427,7 @@ document.addEventListener('DOMContentLoaded', () => {
   startCamBtn.addEventListener('click', async () => {
     if (camOn) {
       camOn = false; client.stop();
+      lockedLabel = ''; resetHoldState();
       signVideo.style.display = 'none';
       camIdleOverlay.style.display = 'flex';
       livePred.textContent = 'Standby';
@@ -390,6 +464,8 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   const doClearSign = () => {
     signedList = [];
+    lockedLabel = '';
+    resetHoldState();
     client.stopSpeak();
     client.clear();
     renderWords();
