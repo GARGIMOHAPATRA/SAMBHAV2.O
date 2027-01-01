@@ -156,7 +156,7 @@ require_once __DIR__ . '/includes/app_shell_start.php';
 </div>
 
 <script src="<?php echo e(app_url('assets/js/offline-mic.js')); ?>?v=6"></script>
-<script src="<?php echo e(app_url('assets/js/sign-client.js')); ?>?v=8"></script>
+<script src="<?php echo e(app_url('assets/js/sign-client.js')); ?>?v=9"></script>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
   const pText = document.getElementById('panelTextToIsl');
@@ -302,20 +302,18 @@ document.addEventListener('DOMContentLoaded', () => {
     },
     onPrediction: (p) => {
       if (p.state === 'idle' || !p.current_label) { livePred.textContent = 'Waiting for sign'; return; }
-      const conf = Number(p.confidence || 0);
-      if (conf < 0.50) { livePred.textContent = 'Detecting sign...'; return; }
       const lbl = String(p.current_label).replace(/_/g, ' ').trim();
       const nice = lbl.charAt(0).toUpperCase() + lbl.slice(1).toLowerCase();
-      livePred.textContent = nice;
+      const pct = Math.round(Number(p.confidence || 0) * 100);
+      livePred.textContent = nice + ' · ' + pct + '%';
     },
     onEmitSign: (label, conf) => {
       const clean = String(label || '').replace(/_/g, ' ').trim();
       const low = clean.toLowerCase();
       const c = Number(conf || 0);
       if (!clean) return;
-      // Zero-delay quality guard: filter uncertain guesses & stray 1-2 char fragments (like "CL")
+      // Keep model's native 0.35 responsiveness; filter only stray 1-2 char fragments (like "CL")
       const REAL_SHORT = new Set(['hi','ok','no','go','me','we','up','in','on','my','do','is','it','to','he','she','yes']);
-      if (c > 0 && c < 0.52) return;
       if (low.length <= 2 && !REAL_SHORT.has(low)) return;
       // Instant consecutive duplicate suppression (zero waiting delay!)
       const prev = signedList.length ? signedList[signedList.length - 1] : '';

@@ -243,7 +243,7 @@ require_once __DIR__ . '/includes/head.php';
 </div>
 
 <script src="<?php echo e(app_url('assets/js/offline-mic.js')); ?>?v=6"></script>
-<script src="<?php echo e(app_url('assets/js/sign-client.js')); ?>?v=8"></script>
+<script src="<?php echo e(app_url('assets/js/sign-client.js')); ?>?v=9"></script>
 <script>
 document.addEventListener('DOMContentLoaded', async () => {
   const ROOM = <?php echo json_encode($room); ?>;
@@ -353,7 +353,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const low = clean.toLowerCase();
         const c = Number(conf || 0);
         const REAL_SHORT = new Set(['hi','ok','no','go','me','we','up','in','on','my','do','is','it','to','he','she','yes']);
-        if (!clean || (c > 0 && c < 0.52) || (low.length <= 2 && !REAL_SHORT.has(low))) return;
+        if (!clean || (low.length <= 2 && !REAL_SHORT.has(low))) return;
         if (low === lastEmittedSign.toLowerCase()) return;
         lastEmittedSign = clean;
         sendOutgoing('sign', clean);

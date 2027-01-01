@@ -328,11 +328,6 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, cssW, cssH);
 
-      // Never draw stale/delayed server skeleton lines over live video on high-latency cloud connections!
-      if (this.isRemote || this.roundTripMs > 280) {
-        return;
-      }
-
       const specs = [
         { key: 'pose', conns: POSE_CONN, line: '245,197,66', dot: '255,217,102', lw: 2.0, r: 2.8 },
         { key: 'lh',   conns: HAND_CONN, line: '45,212,191', dot: '94,234,212',  lw: 2.3, r: 3.1 },
