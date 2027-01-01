@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Sambhav Optimized WebRTC / WebSocket Sign Recognition Client
  * Exact parity with reference c:\Users\LENOVO\Desktop\sign_recog\webrtc_php\app.js & engine.py:
  *  - Active model: ConvBiGRUAttn ONNX (169 classes, input 48 x 756, MAX_FRAME_WIDTH = 480)
@@ -61,16 +61,6 @@
       this._lastSpoken = { text: '', ts: 0 };
       this._phraseBuf = [];
       this._phraseTimer = null;
-
-      // Smooth 60 FPS interpolated skeleton renderer state (display-only; model untouched!)
-      this._skelState = {
-        pose: { cur: null, target: null, alpha: 0, lastSeen: 0 },
-        lh:   { cur: null, target: null, alpha: 0, lastSeen: 0 },
-        rh:   { cur: null, target: null, alpha: 0, lastSeen: 0 },
-      };
-      this.isRemote = false;
-      this._renderRaf = null;
-      this._lastRenderTs = 0;
     }
 
     async start(existingStream = null) {
@@ -117,10 +107,8 @@
           const svc = sj && sj.services && sj.services.sign_recog;
           if (svc && svc.ws_url && svc.remote) {
             this.wsUrl = svc.ws_url;
-            this.isRemote = true;
           } else if (svc && svc.port) {
             this.wsUrl = 'ws://' + this.host + ':' + svc.port + '/ws/recognize';
-            this.isRemote = false;
           }
         } catch (_) {}
       }
@@ -143,7 +131,6 @@
         this.onStatus('live', 'AI Connected · Initializing model…');
         if (this.preprocess !== 'normal') this.setPreprocess(this.preprocess);
         if (this.threshold !== 0.35) this.setThreshold(this.threshold);
-        this._startRenderLoop();
         this._startWatchdog();
         this._sendNextFrame();
       };
@@ -223,9 +210,8 @@
       const v = this.videoEl;
       if (!v || !v.videoWidth || v.readyState < 2) return;
 
-      // Optimized 320px JPEG q=0.62: ~3.5x smaller payload & faster MediaPipe tracking,
-      // identical normalized [0,1] landmark coordinates!
-      const targetW = 320;
+      // Exact reference training resolution (480px JPEG q=0.82) for accurate finger landmarks!
+      const targetW = 480;
       const targetH = Math.max(2, Math.round(targetW * (v.videoHeight / v.videoWidth)));
       if (this.capCanvas.width !== targetW || this.capCanvas.height !== targetH) {
         this.capCanvas.width = targetW;
@@ -246,142 +232,62 @@
           if (this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.send(buf);
           else this.waitingForReply = false;
         }).catch(() => { this.waitingForReply = false; });
-      }, 'image/jpeg', 0.62);
+      }, 'image/jpeg', 0.82);
     }
 
     _startWatchdog() {
       this._stopWatchdog();
       this.watchdogTimer = setInterval(() => {
         if (!this.running || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
-        if (this.waitingForReply && (Date.now() - this.lastSendTs) > 500) {
+        if (this.waitingForReply && (Date.now() - this.lastSendTs) > 600) {
           this.waitingForReply = false;
           this.droppedFrames++;
         }
         if (!this.waitingForReply) this._sendNextFrame();
-      }, 60);
+      }, 80);
     }
 
     _stopWatchdog() {
       if (this.watchdogTimer) { clearInterval(this.watchdogTimer); this.watchdogTimer = null; }
     }
 
-    _updateTarget(slot, pts, now) {
-      if (Array.isArray(pts) && pts.length) {
-        slot.target = pts;
-        slot.lastSeen = now;
-        if (!slot.cur || slot.cur.length !== pts.length || slot.alpha < 0.08) {
-          // Fresh hand entry: snap cleanly (never fly in from edge)
-          slot.cur = pts.map(p => (p && p.length >= 2 ? [p[0], p[1]] : null));
-        }
-      } else {
-        slot.target = null;
-      }
-    }
-
     _drawLandmarks(lm) {
-      const now = performance.now();
-      if (!lm) {
-        this._skelState.pose.target = null;
-        this._skelState.lh.target = null;
-        this._skelState.rh.target = null;
-        return;
-      }
-      this._updateTarget(this._skelState.pose, lm.pose, now);
-      this._updateTarget(this._skelState.lh, lm.lh || lm.left_hand, now);
-      this._updateTarget(this._skelState.rh, lm.rh || lm.right_hand, now);
-      if (!this._renderRaf && this.running) this._startRenderLoop();
-    }
-
-    _startRenderLoop() {
-      if (this._renderRaf) return;
-      this._lastRenderTs = performance.now();
-      const tick = (now) => {
-        if (!this.running) { this._renderRaf = null; return; }
-        const dt = Math.min(0.05, Math.max(0.004, (now - this._lastRenderTs) / 1000));
-        this._lastRenderTs = now;
-        this._renderSmoothSkeleton(now, dt);
-        this._renderRaf = requestAnimationFrame(tick);
-      };
-      this._renderRaf = requestAnimationFrame(tick);
-    }
-
-    _stopRenderLoop() {
-      if (this._renderRaf) { cancelAnimationFrame(this._renderRaf); this._renderRaf = null; }
-      for (const k of ['pose', 'lh', 'rh']) {
-        this._skelState[k].cur = null;
-        this._skelState[k].target = null;
-        this._skelState[k].alpha = 0;
-        this._skelState[k].lastSeen = 0;
-      }
-    }
-
-    _renderSmoothSkeleton(now, dt) {
       const c = this.overlayEl;
       if (!c) return;
       const ctx = c.getContext('2d');
       const rect = c.getBoundingClientRect();
-      const cssW = Math.max(1, Math.round(rect.width || 480));
-      const cssH = Math.max(1, Math.round(rect.height || 360));
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const pw = Math.round(cssW * dpr), ph = Math.round(cssH * dpr);
-      if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, cssW, cssH);
+      const W = Math.max(1, Math.round(rect.width || c.width || 480));
+      const H = Math.max(1, Math.round(rect.height || c.height || 360));
+      if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+      ctx.clearRect(0, 0, W, H);
+      if (!lm) return;
 
-      const specs = [
-        { key: 'pose', conns: POSE_CONN, line: '245,197,66', dot: '255,217,102', lw: 2.0, r: 2.8 },
-        { key: 'lh',   conns: HAND_CONN, line: '45,212,191', dot: '94,234,212',  lw: 2.3, r: 3.1 },
-        { key: 'rh',   conns: HAND_CONN, line: '167,139,250', dot: '221,214,254', lw: 2.3, r: 3.1 },
-      ];
-
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-
-      for (const sp of specs) {
-        const slot = this._skelState[sp.key];
-        if (!slot.target) {
-          // Immediately clear when hand leaves the frame — zero ghost trailing!
-          slot.cur = null;
-          slot.alpha = 0;
-          continue;
-        }
-        slot.alpha = 1;
-        if (!slot.cur || slot.cur.length !== slot.target.length) continue;
-
-        // Tight responsive smoothing (kills jitter without trailing lag!)
-        for (let i = 0; i < slot.cur.length; i++) {
-          const tp = slot.target[i];
-          if (!tp || tp.length < 2) { slot.cur[i] = null; continue; }
-          if (!slot.cur[i]) { slot.cur[i] = [tp[0], tp[1]]; continue; }
-          const dx = tp[0] - slot.cur[i][0];
-          const dy = tp[1] - slot.cur[i][1];
-          const dist = Math.hypot(dx, dy);
-          if (dist < 0.002) continue;
-          const gain = dist > 0.03 ? 0.82 : 0.55;
-          const k = 1 - Math.pow(1 - gain, dt * 60);
-          slot.cur[i][0] += dx * k;
-          slot.cur[i][1] += dy * k;
-        }
-
-        const pts = slot.cur;
-        ctx.strokeStyle = `rgba(${sp.line}, 0.88)`;
-        ctx.lineWidth = sp.lw;
+      const drawSkel = (pts, conns, lineCol, dotCol, lw) => {
+        if (!Array.isArray(pts) || !pts.length) return;
+        ctx.strokeStyle = lineCol;
+        ctx.lineWidth = lw;
         ctx.beginPath();
-        for (const [a, b] of sp.conns) {
+        for (const [a, b] of conns) {
           if (!pts[a] || !pts[b]) continue;
-          ctx.moveTo((1 - pts[a][0]) * cssW, pts[a][1] * cssH);
-          ctx.lineTo((1 - pts[b][0]) * cssW, pts[b][1] * cssH);
+          ctx.moveTo((1 - pts[a][0]) * W, pts[a][1] * H);
+          ctx.lineTo((1 - pts[b][0]) * W, pts[b][1] * H);
         }
         ctx.stroke();
-
-        ctx.fillStyle = `rgba(${sp.dot}, 0.96)`;
+        ctx.fillStyle = dotCol;
         for (const p of pts) {
           if (!p || p.length < 2) continue;
           ctx.beginPath();
-          ctx.arc((1 - p[0]) * cssW, p[1] * cssH, sp.r, 0, Math.PI * 2);
+          ctx.arc((1 - p[0]) * W, p[1] * H, 3.0, 0, Math.PI * 2);
           ctx.fill();
         }
-      }
+      };
+
+      // Support exact server_ws.py keys: pose, lh, rh (and graceful fallback)
+      const lh = lm.lh || lm.left_hand;
+      const rh = lm.rh || lm.right_hand;
+      drawSkel(lm.pose, POSE_CONN, 'rgba(245,197,66,0.85)', '#FFD966', 2.0);
+      drawSkel(lh, HAND_CONN, 'rgba(185,255,208,0.92)', '#22E078', 2.1);
+      drawSkel(rh, HAND_CONN, 'rgba(255,195,145,0.92)', '#F08234', 2.1);
     }
 
     speak(text, force = false) {
@@ -437,7 +343,6 @@
       this.running = false;
       this.waitingForReply = false;
       this._stopWatchdog();
-      this._stopRenderLoop();
       clearTimeout(this._phraseTimer);
       if (this.ws) { try { this.ws.close(); } catch (_) {} this.ws = null; }
       if (this._ownsStream && this.stream) this.stream.getTracks().forEach(t => t.stop());

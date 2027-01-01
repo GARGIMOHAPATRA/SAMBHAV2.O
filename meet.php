@@ -243,7 +243,7 @@ require_once __DIR__ . '/includes/head.php';
 </div>
 
 <script src="<?php echo e(app_url('assets/js/offline-mic.js')); ?>?v=6"></script>
-<script src="<?php echo e(app_url('assets/js/sign-client.js')); ?>?v=9"></script>
+<script src="<?php echo e(app_url('assets/js/sign-client.js')); ?>?v=10"></script>
 <script>
 document.addEventListener('DOMContentLoaded', async () => {
   const ROOM = <?php echo json_encode($room); ?>;
@@ -350,15 +350,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       },
       onEmitSign: (label, conf) => {
         const clean = String(label || '').replace(/_/g, ' ').trim();
-        const low = clean.toLowerCase();
-        const c = Number(conf || 0);
-        const REAL_SHORT = new Set(['hi','ok','no','go','me','we','up','in','on','my','do','is','it','to','he','she','yes']);
-        if (!clean || (low.length <= 2 && !REAL_SHORT.has(low))) return;
-        if (low === lastEmittedSign.toLowerCase()) return;
-        lastEmittedSign = clean;
+        if (!clean) return;
         sendOutgoing('sign', clean);
         signClient.queueSignSpeech(clean, true);
-        fetch('api/signaling.php?action=save_caption', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ room_id: ROOM, sender_id: MY_ID, sign_label: clean, confidence: c }) }).catch(() => {});
+        fetch('api/signaling.php?action=save_caption', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ room_id: ROOM, sender_id: MY_ID, sign_label: clean, confidence: Number(conf || 0) }) }).catch(() => {});
       }
     });
     if (localStream && localStream.getVideoTracks().length) signClient.start(localStream).catch(() => {});

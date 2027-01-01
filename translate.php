@@ -156,7 +156,7 @@ require_once __DIR__ . '/includes/app_shell_start.php';
 </div>
 
 <script src="<?php echo e(app_url('assets/js/offline-mic.js')); ?>?v=6"></script>
-<script src="<?php echo e(app_url('assets/js/sign-client.js')); ?>?v=9"></script>
+<script src="<?php echo e(app_url('assets/js/sign-client.js')); ?>?v=10"></script>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
   const pText = document.getElementById('panelTextToIsl');
@@ -309,22 +309,14 @@ document.addEventListener('DOMContentLoaded', () => {
     },
     onEmitSign: (label, conf) => {
       const clean = String(label || '').replace(/_/g, ' ').trim();
-      const low = clean.toLowerCase();
-      const c = Number(conf || 0);
       if (!clean) return;
-      // Keep model's native 0.35 responsiveness; filter only stray 1-2 char fragments (like "CL")
-      const REAL_SHORT = new Set(['hi','ok','no','go','me','we','up','in','on','my','do','is','it','to','he','she','yes']);
-      if (low.length <= 2 && !REAL_SHORT.has(low)) return;
-      // Instant consecutive duplicate suppression (zero waiting delay!)
-      const prev = signedList.length ? signedList[signedList.length - 1] : '';
-      if (prev.toLowerCase() === low) return;
       signedList.push(clean);
       renderWords();
       composed.value = signedList.join(' ');
       if (document.getElementById('autoSpeakChk').checked) client.queueSignSpeech(clean, true);
       fetch('api/signaling.php?action=save_caption', {
         method: 'POST', headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({ room_id: 'solo', sender_id: 'local', sign_label: clean, confidence: c })
+        body: JSON.stringify({ room_id: 'solo', sender_id: 'local', sign_label: clean, confidence: Number(conf || 0) })
       }).catch(() => {});
     },
     onGuidance: (tip) => {
